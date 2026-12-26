@@ -30,9 +30,17 @@ Direct structured editing and read-only browsing must remain available without A
 Worldbuilder is an editorial studio: warm neutral light surfaces, ink-dark mode,
 restrained blue actions, serif headings and readable sans-serif controls. The
 five sections remain Workspace, Explore, Drafts & Proposals, Stories and World
-Settings. A compact header contains world selection, search, activity and account
-controls. The conversation scrolls above a reserved composer; narrow layouts use
-focus-managed drawers and sheets. Existing hash links and exact scope survive.
+Settings. The header brings together the Worlds library, world picker, world
+menu, search and account. Search opens Explore and focuses its search field.
+The second row shows the active context and opens the review queue. Its count
+covers loaded proposals ready for review or approved. A “+ loaded” suffix means
+there are more pages. Narrow layouts use focus-managed drawers and sheets.
+
+Keep the writer’s question, answer and cited sources together in one reading
+column. Start at the new exchange when it fits, otherwise show the start of the
+answer. Leave the composer in view, with the intent, audience and Send on one
+row. Choosing Play changes the destination of the next turn. The existing shared
+transcript and its link remain shared.
 
 Content states (Published canon, Established account, Local draft, Suggestion,
 Proposal, Hypothetical, Private session) are separate from synchronization states
@@ -95,9 +103,10 @@ selected context and a visible return to the originating conversation or story.
 
 - Explore presents readable canon first, with scoped history, source links,
   graph/chronology and an Ask-about-this handoff. Graphs must be bounded and legible.
-- Drafts & Proposals distinguishes My drafts, Needs review, Conflicts, Published
-  and Rejected. Show original/current/proposed, deterministic findings separately
-  from AI advice, effective policy and reasons an action is unavailable.
+- Drafts & Proposals puts the review queue before manual editing and distinguishes
+  My drafts, Needs review, Conflicts, Published and Rejected. Compare original,
+  current and proposed values. Distinguish deterministic findings from AI advice,
+  show the effective policy and explain unavailable actions.
 - Stories offers Start/Resume/Create, scene prose, choices, freeform actions and
   disclosed cast/location/inventory. Show immutable pin and Sandbox/Canon-eligible
   mode. Outcomes enter normal proposal governance; playing alone cannot publish.
@@ -160,11 +169,16 @@ token streaming. Play/private context cannot enter shared threads. Completed res
 are recovered without re-inference; running, failed or uncertain work is not replayed
 automatically.
 
-The 26 October Ask/Create slice adds up to four named source previews, inline draft
-fields, the detailed editor in the same card, generated/working comparison, explicit
+Ask/Create offers up to four named source previews, inline draft fields,
+the detailed editor in the same card, generated/working comparison, explicit
 refinement, stable shared-result IDs and save/review/return handoffs. Refinement uses
 the existing 4,000-byte question bound and refuses oversized context before inference.
-Changed payloads receive new request IDs; unchanged uncertain retries retain theirs.
+The transcript displays the authored text separately from the model context when
+the API supports it. The relationship view reads up to 500 records at the thread’s
+pin independently of the last Explore query. While mounted, a failed message
+submission survives polling. An unchanged retry reuses the original request and
+ID. Edited requests receive new IDs. A generated turn or proposal save leaves
+independent manual narration and staged edits intact.
 
 Unsaved candidate edits and comparisons remain memory-only across mounted thread/
 section navigation and polling. Refresh/world exit can lose them. Explicit device

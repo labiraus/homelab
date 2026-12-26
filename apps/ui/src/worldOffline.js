@@ -509,10 +509,13 @@ export async function syncDevice(online) {
   await tx.store.put({ owner: leaseOwner, until: Date.now() + 30000 }, account);
   await tx.done;
   try {
-    const auth = await fetch("/api/auth/status", {
-      cache: "no-store",
-      redirect: "error",
-    });
+    const auth = await fetch(
+      `${import.meta.env.VITE_API_BASE_URL ?? ""}/api/auth/status`,
+      {
+        cache: "no-store",
+        redirect: "error",
+      },
+    );
     if (!auth.ok) {
       if (auth.status === 401 || auth.status === 403) {
         for (const item of await deviceQueue())

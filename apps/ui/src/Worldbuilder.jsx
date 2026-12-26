@@ -259,6 +259,8 @@ export default function Worldbuilder({ email }) {
           ref={menuTrigger}
           type="button"
           className="wb-world-menu-trigger"
+          title="World menu"
+          aria-label="World menu"
           aria-expanded={menuOpen}
           aria-controls="world-menu-panel"
           onClick={() => {
@@ -266,7 +268,8 @@ export default function Worldbuilder({ email }) {
             setMenuOpen((open) => !open);
           }}
         >
-          World menu <span aria-hidden="true">⌄</span>
+          <span className="wb-menu-label">World menu</span>
+          <span aria-hidden="true">•••</span>
         </button>
         {menuOpen && (
           <div
@@ -466,10 +469,14 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
   }, []);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [historyHost, setHistoryHost] = useState(null);
+  const [pinHost, setPinHost] = useState(null);
+  const [linkedConversation, setLinkedConversation] = useState(null);
   const [inspector, setInspector] = useState(null);
   const [references, setReferences] = useState([]);
   const [prompt, setPrompt] = useState(null);
   const [proposalFilter, setProposalFilter] = useState("all");
+  const searchInput = useRef(null);
+  const reviewQueue = useRef(null);
   const heading = useRef(null);
   const inspectorReturn = useRef(null);
   const layout = useRef(null);
@@ -502,6 +509,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
       setConnectionScope(null);
       setLinkedRecord(null);
       const p = route.params;
+      setLinkedConversation(p.get("conversation"));
       if (
         p.get("record") &&
         /^\d+$/.test(p.get("revision") || "") &&
@@ -575,10 +583,12 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
     [narration, setNarration] = useState("");
   const [scene, setScene] = useState({});
   const [manualPin, setManualPin] = useState(null);
-  useEffect(
-    () => setScene(session?.scene || {}),
-    [session?.id, session?.version],
-  );
+  useEffect(() => {
+    if (!manualPin) setScene(session?.scene || {});
+  }, [session?.id, session?.version, manualPin]);
+  const latestManual = useRef(null);
+  latestManual.current = { narration, scene, manualPin };
+  const [turnReceipt, setTurnReceipt] = useState(null);
   const localWriting = useMemo(
     () => ({
       narration,
@@ -624,7 +634,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
         : window.innerHeight;
       node.style.setProperty(
         "--wb-available-height",
-        `${Math.max(200, bottom - node.getBoundingClientRect().top - 12)}px`,
+        `${Math.max(120, bottom - node.getBoundingClientRect().top - 12)}px`,
       );
     };
     const resize = () => {
@@ -647,6 +657,8 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     observer?.observe(document.querySelector(".topbar") || node);
+    const scopeBar = node.previousElementSibling;
+    if (scopeBar) observer?.observe(scopeBar);
     window.addEventListener("resize", resize);
     window.addEventListener("scroll", update, { passive: true });
     viewport?.addEventListener("resize", resize);
@@ -866,16 +878,36 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
     const signature = JSON.stringify({ sessionId: session.id, ...body });
     if (turnRetry.current?.signature !== signature)
       turnRetry.current = { signature, id: requestId || id() };
-    await api(`${path}/sessions/${session.id}/turns`, {
+    const submitted = latestManual.current;
+    const receipt = await api(`${path}/sessions/${session.id}/turns`, {
       requestId: turnRetry.current.id,
       ...body,
     });
     turnRetry.current = null;
-    await resume(await api(`${path}/sessions/${session.id}`));
-    setNarration("");
-    setManualPin(null);
-    setOperations([]);
-    await reload();
+    if (!candidate) {
+      // Clear only the exact writing submitted by the manual editor.
+      const current = latestManual.current;
+      if (
+        current.narration === submitted.narration &&
+        current.scene === submitted.scene &&
+        current.manualPin === submitted.manualPin
+      ) {
+        setNarration("");
+        setManualPin(null);
+      }
+      setOperations((current) => (current === ops ? [] : current));
+      setTurnReceipt({ sessionId: session.id, local: !!receipt?.local });
+    }
+    try {
+      await resume(await api(`${path}/sessions/${session.id}`));
+      await reload();
+    } catch (e) {
+      // The write was acknowledged. A failed refresh must not invite a new write.
+      setError(
+        `Turn saved${receipt?.local ? " on this device" : ""}. Reopen the story to refresh it. ${e.message}`,
+      );
+    }
+    return receipt;
   }
   async function loadMoreCanon() {
     const params = new URLSearchParams(canonFilters);
@@ -990,24 +1022,30 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
           </p>
           {document.getElementById("world-header-search") &&
             createPortal(
-              <form
+              <button
+                type="button"
                 className="wb-header-search"
-                onSubmit={(e) => {
-                  e.preventDefault();
+                aria-label="Search this world"
+                title="Search this world"
+                onClick={() => {
                   navigate("explore");
-                  void run(() => reload(true));
+                  requestAnimationFrame(() => searchInput.current?.focus());
                 }}
               >
-                <label>
-                  <span className="wb-sr-only">Search this world</span>
-                  <input
-                    placeholder="Search this world…"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </label>
-                <button aria-label="Search this world">Search</button>
-              </form>,
+                <svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <circle cx="10" cy="10" r="7" />
+                  <path d="M15 15l6 6" />
+                </svg>
+                <span>Search world</span>
+              </button>,
               document.getElementById("world-header-search"),
             )}
           {canon.world.archived && (
@@ -1031,23 +1069,55 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                 only
               </span>
             )}
-            <span className="wb-status">
-              Published context ·{" "}
-              {canon.timeline ||
-                new URLSearchParams(canonFilters).get("timeline")}{" "}
-              · revision {canon.revision}
-            </span>
             {section === "workspace" ? (
-              <button onClick={() => navigate("explore")}>Change context</button>
+              <button
+                className="wb-pin"
+                aria-label="Change context"
+                title="Explore published context"
+                onClick={() => navigate("explore")}
+              >
+                <span ref={setPinHost} />
+                <span aria-hidden="true">⌄</span>
+              </button>
             ) : (
-              <button onClick={() => navigate("workspace")}>Back to conversation</button>
+              <>
+                <button
+                  className="wb-return"
+                  onClick={() => navigate("workspace")}
+                  aria-label="Back to conversation"
+                >
+                  <span aria-hidden="true">←</span>{" "}
+                  <span>Back to conversation</span>
+                </button>
+                {section !== "stories" && (
+                  <span className="wb-section-pin">
+                    {canon.timeline || timeline} · revision {canon.revision} ·{" "}
+                    {new URLSearchParams(canonFilters).get("at") ?? "All times"}
+                  </span>
+                )}
+              </>
             )}
-            <button onClick={() => navigate("drafts")}>
-              Pending approvals ·{" "}
-              {changes.filter((c) => c.status === "ready_for_review").length}
+            <button
+              className="wb-review-link"
+              title="Open the review queue"
+              onClick={() => {
+                setProposalFilter("review");
+                navigate("drafts");
+                requestAnimationFrame(() => reviewQueue.current?.focus());
+              }}
+            >
+              Review ·{" "}
+              {
+                changes.filter((c) =>
+                  ["ready_for_review", "approved"].includes(c.status),
+                ).length
+              }
+              {moreLists.changes ? "+ loaded" : ""}
             </button>
             <button
               className="wb-nav-toggle"
+              title="World navigation"
+              aria-label="World navigation"
               aria-expanded={compact ? navOpen : !railCollapsed}
               aria-controls="world-navigation"
               onClick={() => {
@@ -1056,7 +1126,16 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                 else setRailCollapsed((v) => !v);
               }}
             >
-              World navigation
+              <svg
+                aria-hidden="true"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M3 6H21M3 12H21M3 18H21" />
+              </svg>
             </button>
           </div>
           <div
@@ -1099,6 +1178,8 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                 <WorldWorkspace
                   email={email}
                   historyHost={historyHost}
+                  pinHost={pinHost}
+                  linkedConversation={linkedConversation}
                   onConversation={(conversation) =>
                     navigate("workspace", { conversation })
                   }
@@ -1156,7 +1237,9 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                     void reload().catch((e) => setError(e.message));
                     return saved;
                   }}
-                  onReviewProposal={(id) => navigate("drafts", { proposal: id })}
+                  onReviewProposal={(id) =>
+                    navigate("drafts", { proposal: id })
+                  }
                   onReviewStory={() => {
                     setReconcileTarget({ kind: "sessions", id: session.id });
                     navigate("drafts");
@@ -1252,6 +1335,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                     <label>
                       Search canon
                       <input
+                        ref={searchInput}
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                       />
@@ -1508,6 +1592,9 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                               worldId,
                               id: r.id,
                               revision: canon.revision,
+                              at:
+                                new URLSearchParams(canonFilters).get("at") ||
+                                "",
                               timeline:
                                 canon.timeline ||
                                 new URLSearchParams(canonFilters).get(
@@ -1543,6 +1630,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                             setPrompt({
                               text: `Tell me about ${r.label || r.id}`,
                               intent: "ask",
+                              scope: reference,
                             });
                             navigate("workspace");
                           }}
@@ -1599,7 +1687,11 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                 <aside aria-label="Linked canon record">
                   <h3>{linkedRecord.record.label || linkedRecord.record.id}</h3>
                   <p>Revision {linkedRecord.revision}</p>
-                  <pre>{JSON.stringify(linkedRecord.record, null, 2)}</pre>
+                  <RecordSummary record={linkedRecord.record} />
+                  <details>
+                    <summary>Record JSON</summary>
+                    <pre>{JSON.stringify(linkedRecord.record, null, 2)}</pre>
+                  </details>
                   {canEdit && (
                     <button
                       onClick={() =>
@@ -1684,130 +1776,12 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                 hidden={section !== "drafts"}
                 aria-label="Drafts and proposals"
               >
-                {canon.world.capabilities?.establishedAccounts && (
-                  <WorldEstablished
-                    seed={establishedSeed}
-                    api={api}
-                    path={path}
-                    revision={canon.revision}
-                    timeline={canon.timeline || timeline}
-                    canEdit={canEdit}
-                    onStage={(record, base, accountReason) => {
-                      if (base !== canon.revision)
-                        throw Error("Return to the original revision.");
-                      stage({ action: "put", id: record.id, record });
-                      setReason(accountReason);
-                    }}
-                  />
-                )}
-                <HistoryPanel
-                  api={api}
-                  path={path}
-                  currentRevision={canon.world.revision}
-                  canEdit={canEdit}
-                  onSaved={reload}
-                />
-                {reconcileTarget && (
-                  <ReconciliationPanel
-                    key={`${reconcileTarget.kind}/${reconcileTarget.id}`}
-                    api={api}
-                    path={path}
-                    target={reconcileTarget}
-                    canEdit={canEdit}
-                    onSaved={reload}
-                    onClose={() => setReconcileTarget(null)}
-                  />
-                )}
-                {canEdit && (
-                  <fieldset disabled={busy}>
-                    <legend>Structured editor</legend>
-                    <WorldRecordEditor
-                      draftKey={`${path}/editor/${editing?.id || "new"}`}
-                      revision={canon.revision}
-                      key={editorKey}
-                      record={editing}
-                      onNew={() => {
-                        setEditing(null);
-                        setEditorKey((key) => key + 1);
-                      }}
-                      records={editorRecords}
-                      timeline={
-                        canon.timeline ||
-                        new URLSearchParams(canonFilters).get("timeline")
-                      }
-                      onStage={(record) => {
-                        if (editing && editingRevision !== canon.revision) {
-                          setError(
-                            "Load the edited record's original revision before staging it.",
-                          );
-                          return;
-                        }
-                        stage({ action: "put", id: record.id, record });
-                      }}
-                    />
-                    <h3>Proposed changes</h3>
-                    {operations.length > 0 && (
-                      <p>
-                        Draft based on revision {stagedRevision}. Refreshing
-                        canon does not rebase staged changes.
-                      </p>
-                    )}
-                    {operations.map((op) => (
-                      <div key={op.id}>
-                        <strong>
-                          {op.action} {op.id}
-                        </strong>
-                        <details>
-                          <summary>Before and after</summary>
-                          <div className="world-diff">
-                            <section>
-                              <h4>Before</h4>
-                              <RecordSummary record={stagedBefore[op.id]} />
-                            </section>
-                            <section>
-                              <h4>After</h4>
-                              <RecordSummary record={op.record} />
-                            </section>
-                          </div>
-                        </details>
-                        {op.record && (
-                          <button
-                            onClick={() =>
-                              editRecord(op.record, stagedRevision)
-                            }
-                          >
-                            Edit draft {op.record.label || op.id}
-                          </button>
-                        )}
-                        <button
-                          onClick={() =>
-                            setOperations(
-                              operations.filter((x) => x.id !== op.id),
-                            )
-                          }
-                        >
-                          Remove from draft
-                        </button>
-                      </div>
-                    ))}
-                    <label>
-                      Reason for change
-                      <input
-                        value={reason}
-                        onChange={(e) => setReason(e.target.value)}
-                        maxLength={2000}
-                      />
-                    </label>
-                    <button
-                      disabled={!operations.length || !reason}
-                      onClick={() => void run(() => propose())}
-                    >
-                      Save draft proposal
-                    </button>
-                  </fieldset>
-                )}
-
-                <fieldset disabled={busy}>
+                <fieldset
+                  disabled={busy}
+                  ref={reviewQueue}
+                  tabIndex={-1}
+                  className="wb-review-queue"
+                >
                   <legend>Review queue</legend>
                   <details>
                     <summary>How approval works</summary>
@@ -1967,6 +1941,10 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                           Compare proposal with current canon
                         </button>
                         <ProposalFindings
+                          onInspect={(source) => {
+                            inspectorReturn.current = document.activeElement;
+                            setInspector(source);
+                          }}
                           api={api}
                           path={path}
                           change={c}
@@ -2099,6 +2077,128 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                     ))}
                   {listMore("changes", "proposals")}
                 </fieldset>
+                {canon.world.capabilities?.establishedAccounts && (
+                  <WorldEstablished
+                    seed={establishedSeed}
+                    api={api}
+                    path={path}
+                    revision={canon.revision}
+                    timeline={canon.timeline || timeline}
+                    canEdit={canEdit}
+                    onStage={(record, base, accountReason) => {
+                      if (base !== canon.revision)
+                        throw Error("Return to the original revision.");
+                      stage({ action: "put", id: record.id, record });
+                      setReason(accountReason);
+                    }}
+                  />
+                )}
+                <HistoryPanel
+                  api={api}
+                  path={path}
+                  currentRevision={canon.world.revision}
+                  canEdit={canEdit}
+                  onSaved={reload}
+                />
+                {reconcileTarget && (
+                  <ReconciliationPanel
+                    key={`${reconcileTarget.kind}/${reconcileTarget.id}`}
+                    api={api}
+                    path={path}
+                    target={reconcileTarget}
+                    canEdit={canEdit}
+                    onSaved={reload}
+                    onClose={() => setReconcileTarget(null)}
+                  />
+                )}
+                {canEdit && (
+                  <fieldset disabled={busy}>
+                    <legend>Structured editor</legend>
+                    <WorldRecordEditor
+                      draftKey={`${path}/editor/${editing?.id || "new"}`}
+                      revision={canon.revision}
+                      key={editorKey}
+                      record={editing}
+                      onNew={() => {
+                        setEditing(null);
+                        setEditorKey((key) => key + 1);
+                      }}
+                      records={editorRecords}
+                      timeline={
+                        canon.timeline ||
+                        new URLSearchParams(canonFilters).get("timeline")
+                      }
+                      onStage={(record) => {
+                        if (editing && editingRevision !== canon.revision) {
+                          setError(
+                            "Load the edited record's original revision before staging it.",
+                          );
+                          return;
+                        }
+                        stage({ action: "put", id: record.id, record });
+                      }}
+                    />
+                    <h3>Proposed changes</h3>
+                    {operations.length > 0 && (
+                      <p>
+                        Draft based on revision {stagedRevision}. Refreshing
+                        canon does not rebase staged changes.
+                      </p>
+                    )}
+                    {operations.map((op) => (
+                      <div key={op.id}>
+                        <strong>
+                          {op.action} {op.id}
+                        </strong>
+                        <details>
+                          <summary>Before and after</summary>
+                          <div className="world-diff">
+                            <section>
+                              <h4>Before</h4>
+                              <RecordSummary record={stagedBefore[op.id]} />
+                            </section>
+                            <section>
+                              <h4>After</h4>
+                              <RecordSummary record={op.record} />
+                            </section>
+                          </div>
+                        </details>
+                        {op.record && (
+                          <button
+                            onClick={() =>
+                              editRecord(op.record, stagedRevision)
+                            }
+                          >
+                            Edit draft {op.record.label || op.id}
+                          </button>
+                        )}
+                        <button
+                          onClick={() =>
+                            setOperations(
+                              operations.filter((x) => x.id !== op.id),
+                            )
+                          }
+                        >
+                          Remove from draft
+                        </button>
+                      </div>
+                    ))}
+                    <label>
+                      Reason for change
+                      <input
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        maxLength={2000}
+                      />
+                    </label>
+                    <button
+                      disabled={!operations.length || !reason}
+                      onClick={() => void run(() => propose())}
+                    >
+                      Save draft proposal
+                    </button>
+                  </fieldset>
+                )}
               </section>
               <section
                 hidden={section !== "stories"}
@@ -2213,6 +2313,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                         <textarea
                           value={narration}
                           onChange={(e) => {
+                            setTurnReceipt(null);
                             setNarration(e.target.value);
                             if (!manualPin)
                               setManualPin({
@@ -2224,11 +2325,18 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                         />
                       </label>
                       <button
-                        disabled={!narration || canon.world.archived}
+                        disabled={busy || !narration || canon.world.archived}
                         onClick={() => void run(() => saveTurn())}
                       >
                         Save turn with staged changes
                       </button>
+                      {turnReceipt?.sessionId === session.id && (
+                        <p role="status">
+                          {turnReceipt.local
+                            ? "Turn saved on this device · check device sync status."
+                            : "Turn saved as private session state."}
+                        </p>
+                      )}
                     </details>
                   </>
                 ) : (

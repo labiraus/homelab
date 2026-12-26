@@ -68,9 +68,13 @@ use `proposal` and stories use `session`. Preserve hash links through authentica
 loading. Exact fictional ticks require JSON source-token support and decimal strings
 outside JavaScript's safe range; unsupported browsers report update-required.
 
-Shared messages/final results persist when the API advertises support; private Play
-stays private. Unsaved candidate edits survive mounted section/thread navigation
-and polling but not reload/world/account exit. Explicit save receipts distinguish
+Shared messages and final results persist when the API advertises support. The
+`conversationText` and `reasonReferences` capabilities control optional request
+fields. Play stays private. The active thread supplies the displayed pin and
+relationship view independently of Explore filters. Unsent shared messages
+survive polling while mounted. An unchanged retry sends the same ID and body.
+Unsaved candidate edits survive mounted section/thread navigation and polling.
+Reloading or leaving the world or account can lose them. Save receipts distinguish
 device queueing from server persistence. Never repin or replay inference implicitly.
 
 The account menu retains online document tools: inventory, scan, search/context,

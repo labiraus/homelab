@@ -5,7 +5,7 @@ import { RecordSummary } from "./WorldResponse.jsx";
 import WorldGenerations from "./WorldGenerations.jsx";
 import useLocalWriting from "./useLocalWriting.js";
 import { parseWorldJSON } from "./worldTicks.js";
-import { readWorldRoute, worldHref } from "./worldWorkspace.js";
+import { worldHref } from "./worldWorkspace.js";
 import WorldViews from "./WorldViews.jsx";
 import {
   conversationQuestion,
@@ -13,11 +13,58 @@ import {
   workflows,
 } from "./worldWorkspace.js";
 
+function PinnedViews({ api, path, pin, onInspect }) {
+  const [page, setPage] = useState(null);
+  const [error, setError] = useState("");
+  const params = new URLSearchParams({
+    revision: String(pin.revision),
+    timeline: pin.timeline,
+    limit: "500",
+  });
+  if (pin.at != null && pin.at !== "") params.set("at", String(pin.at));
+  const url = `${path}/canon?${params}`;
+  useEffect(() => {
+    let active = true;
+    api(url)
+      .then((value) => {
+        if (active) setPage(value);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [url, api]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!page) return <p role="status">Loading published records…</p>;
+  return (
+    <div
+      onClick={(e) => {
+        const link = e.target.closest('a[href^="#canon-"]');
+        if (!link) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onInspect({ ...pin, id: link.getAttribute("href").slice(7) });
+      }}
+    >
+      <WorldViews
+        records={page.records}
+        total={page.total}
+        calendar={page.calendar}
+        scope={{ ...pin, at: String(pin.at ?? ""), query: "" }}
+      />
+    </div>
+  );
+}
+
 export default function WorldWorkspace({
   api,
   email,
   path,
   historyHost,
+  pinHost,
+  linkedConversation,
   onConversation,
   scope,
   canon,
@@ -52,6 +99,23 @@ export default function WorldWorkspace({
     composer = useRef(null),
     log = useRef(null);
   const follow = useRef(true);
+  const failed = useRef(null);
+  const retry = useRef(null);
+  const drafts = useRef(new Map());
+  const loads = useRef(new Map());
+  function selectThread(id) {
+    if (selected === id) return;
+    drafts.current.set(selected, { question, intent });
+    const draft = drafts.current.get(id);
+    setQuestion(draft?.question || "");
+    setIntent(draft?.intent || "auto");
+    setClarify(false);
+    setError("");
+    retry.current = null;
+    failed.current = null;
+    follow.current = true;
+    setSelected(id);
+  }
   const thread = threads.find((t) => t.id === selected) || threads[0];
   const shared = !!canon.world.capabilities?.conversations;
   const writing = useMemo(() => ({ question, intent }), [question, intent]);
@@ -64,6 +128,8 @@ export default function WorldWorkspace({
     },
   );
   async function loadThread(c) {
+    const load = Symbol();
+    loads.current.set(c.id, load);
     const rows = [];
     let page;
     do {
@@ -72,6 +138,7 @@ export default function WorldWorkspace({
       );
       rows.push(...page);
     } while (page.length === 100);
+    if (loads.current.get(c.id) !== load) return;
     const messages = rows.flatMap((m) => {
       const input = m.request;
       const pin = {
@@ -85,10 +152,10 @@ export default function WorldWorkspace({
           id: m.id,
           role: "user",
           actor: m.actor,
-          text: input.question,
-          intent: Object.keys(workflows).find(
-            (k) => workflows[k] === input.workflow,
-          ),
+          text: input.text ?? input.question,
+          intent:
+            input.intent ??
+            Object.keys(workflows).find((k) => workflows[k] === input.workflow),
           scope: pin,
           status: m.status,
         },
@@ -117,14 +184,23 @@ export default function WorldWorkspace({
         t.id === c.id
           ? {
               ...t,
-              messages: messages.map((m) => {
-                const old = t.messages.find((previous) => previous.id === m.id);
-                return {
-                  ...m,
-                  ...(old?.refinement ? { refinement: old.refinement } : {}),
-                  ...(old?.role === "user" ? { text: old.text } : {}),
-                };
-              }),
+              messages: messages
+                .map((m) => {
+                  const old = t.messages.find(
+                    (previous) => previous.id === m.id,
+                  );
+                  return {
+                    ...m,
+                    ...(old?.refinement ? { refinement: old.refinement } : {}),
+                    ...(old?.role === "user" ? { text: old.text } : {}),
+                  };
+                })
+                .concat(
+                  t.messages.filter(
+                    (m) =>
+                      m.pending && !messages.some((saved) => saved.id === m.id),
+                  ),
+                ),
               saved: true,
               scope: {
                 worldId: scope.worldId,
@@ -153,7 +229,8 @@ export default function WorldWorkspace({
         ...rows.map((c) => ({
           ...c,
           saved: true,
-          messages: [],
+          // The initial list may arrive after the first send.
+          messages: old.find((t) => t.id === c.id)?.messages ?? [],
           scope: {
             worldId: scope.worldId,
             revision: c.revision,
@@ -162,18 +239,18 @@ export default function WorldWorkspace({
           },
         })),
       ]);
-      const link = readWorldRoute().params?.get("conversation");
-      const c = rows.find((c) => c.id === link);
-      if (c) {
-        setSelected(c.id);
-        await loadThread(c);
-      }
     };
     void load().catch((e) => setError(e.message));
     return () => {
       active = false;
     };
   }, [path, shared]);
+  const linked = threads.find((t) => t.saved && t.id === linkedConversation);
+  useEffect(() => {
+    if (!shared || !linked || linked.id === selected) return;
+    selectThread(linked.id);
+    void loadThread(linked).catch((e) => setError(e.message));
+  }, [shared, linked?.id]);
   useEffect(() => {
     if (!shared || !thread.saved || busy) return;
     const timer = setInterval(
@@ -183,14 +260,17 @@ export default function WorldWorkspace({
     return () => clearInterval(timer);
   }, [shared, selected, thread.saved, busy]);
   async function streamResult(route, signal) {
-    const response = await fetch(`/api/worlds${route}`, {
-      method: "POST",
-      credentials: "same-origin",
-      redirect: "error",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-      signal,
-    });
+    const response = await fetch(
+      `${import.meta.env.VITE_API_BASE_URL ?? ""}/api/worlds${route}`,
+      {
+        method: "POST",
+        credentials: "same-origin",
+        redirect: "error",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+        signal,
+      },
+    );
     if (!response.ok)
       throw Error(
         (await response.json()).error || "Could not start generation.",
@@ -233,11 +313,33 @@ export default function WorldWorkspace({
           at: "",
         }
       : thread.scope || scope;
+  const scopedReferences = references.filter(
+    (r) =>
+      r.worldId === appliedScope.worldId &&
+      r.revision === appliedScope.revision &&
+      r.timeline === appliedScope.timeline &&
+      String(r.at ?? "") === String(appliedScope.at ?? ""),
+  );
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
-    if (thread.messages.length && follow.current && log.current)
-      log.current.scrollTop = log.current.scrollHeight;
-  }, [thread.messages, busy, error, clarify]);
+    const node = log.current;
+    if (!node || !follow.current || !thread.messages.length) return;
+    const messages = node.querySelector(".wb-messages:not([hidden])");
+    const last = messages?.lastElementChild;
+    if (!last) return;
+    // Start reading at the question, or the answer on a short screen.
+    const first = last.previousElementSibling;
+    const target = error
+      ? node.querySelector('[role="alert"]')
+      : last.matches(".wb-response") &&
+          first?.matches(".wb-user-message") &&
+          first.offsetHeight + 140 < node.clientHeight
+        ? first
+        : last;
+    if (target)
+      node.scrollTop +=
+        target.getBoundingClientRect().top - node.getBoundingClientRect().top;
+  }, [thread.messages.at(-1)?.id, selected, error]);
   useEffect(() => {
     if (!prompt) return;
     setQuestion(prompt.text);
@@ -254,7 +356,9 @@ export default function WorldWorkspace({
           ...rows,
           { id, title: "Source follow-up", messages: [], scope: pin },
         ]);
-        setSelected(id);
+        selectThread(id);
+        setQuestion(prompt.text);
+        setIntent(prompt.intent || "auto");
         onConversation?.();
       } else {
         setThreads((rows) =>
@@ -319,30 +423,56 @@ export default function WorldWorkspace({
       return;
     }
     setError("");
+    const saving = shared && resolved !== "play" && !thread.private;
+    const text = question.trim();
+    const previous = retry.current;
+    const referenceIDs = scopedReferences.map((r) => r.id);
+    const exact =
+      saving &&
+      previous?.pending &&
+      previous.threadId === selected &&
+      previous.text === text &&
+      previous.intent === resolved &&
+      previous.scope.revision === appliedScope.revision &&
+      previous.scope.timeline === appliedScope.timeline &&
+      String(previous.scope.at ?? "") === String(appliedScope.at ?? "") &&
+      JSON.stringify(previous.referenceIDs) === JSON.stringify(referenceIDs);
     let input;
     try {
-      input = {
-        workflow,
-        question: conversationQuestion(
-          question.trim(),
-          resolved === "play" ? [] : thread.messages,
-          references,
-          refinement?.threadId === selected &&
-            ["create", "change"].includes(resolved)
-            ? refinement
-            : undefined,
-        ),
-        revision: appliedScope.revision,
-        timeline: appliedScope.timeline,
-        ...(appliedScope.at ? { at: appliedScope.at } : {}),
-        ...(resolved === "play"
-          ? { sessionId: session.id, expectedVersion: session.version }
-          : {}),
-      };
+      input = exact
+        ? previous.pending
+        : {
+            workflow,
+            ...(saving && canon.world.capabilities?.conversationText
+              ? { text, intent: resolved }
+              : {}),
+            question: conversationQuestion(
+              text,
+              resolved === "play"
+                ? []
+                : thread.messages.filter((m) => !m.pending),
+              scopedReferences,
+              refinement?.threadId === selected &&
+                ["create", "change"].includes(resolved)
+                ? refinement
+                : undefined,
+            ),
+            ...(referenceIDs.length &&
+            canon.world.capabilities?.reasonReferences
+              ? { references: referenceIDs }
+              : {}),
+            revision: appliedScope.revision,
+            timeline: appliedScope.timeline,
+            ...(appliedScope.at ? { at: appliedScope.at } : {}),
+            ...(resolved === "play"
+              ? { sessionId: session.id, expectedVersion: session.version }
+              : {}),
+          };
     } catch (e) {
       setError(e.message);
       return;
     }
+    retry.current = null;
     follow.current = true;
     let threadId = selected;
     if (resolved === "play" && !thread.private) {
@@ -357,19 +487,24 @@ export default function WorldWorkspace({
         },
       ]);
       setSelected(threadId);
+      onConversation?.();
     }
 
-    const messageId = crypto.randomUUID();
+    const messageId = exact ? previous.id : crypto.randomUUID();
+    loads.current.delete(threadId);
+    failed.current = null;
     const refining = refinement?.threadId === selected ? refinement : null;
-    addMessages(threadId, [
-      {
-        id: messageId,
-        role: "user",
-        intent: resolved,
-        text: question.trim(),
-        scope: appliedScope,
-      },
-    ]);
+    const submission = {
+      id: messageId,
+      role: "user",
+      intent: resolved,
+      text,
+      scope: appliedScope,
+      threadId,
+      referenceIDs,
+      pending: saving ? input : null,
+    };
+    if (!exact) addMessages(threadId, [submission]);
     setQuestion("");
     setBusy(true);
     setClarify(false);
@@ -377,7 +512,7 @@ export default function WorldWorkspace({
     controller.current = request;
     try {
       let result;
-      if (shared && resolved !== "play" && !thread.private) {
+      if (saving) {
         if (!thread.saved) {
           await api(`${path}/conversations`, {
             id: threadId,
@@ -398,6 +533,18 @@ export default function WorldWorkspace({
           id: messageId,
           request: input,
         });
+        setThreads((rows) =>
+          rows.map((t) =>
+            t.id !== threadId
+              ? t
+              : {
+                  ...t,
+                  messages: t.messages.map((m) =>
+                    m.id === messageId ? { ...m, pending: null } : m,
+                  ),
+                },
+          ),
+        );
         onConversation?.(threadId);
         result = await streamResult(
           `${path}/conversations/${threadId}/messages/${messageId}/generate`,
@@ -411,6 +558,7 @@ export default function WorldWorkspace({
         if (refining) setIntent("auto");
       }
     } catch (e) {
+      failed.current = submission;
       if (!request.signal.aborted)
         setError(
           `${e.message} Your message is retained; retry only when ready to use another AI attempt.`,
@@ -436,8 +584,7 @@ export default function WorldWorkspace({
             messages: [],
           };
           setThreads((old) => [...old, next]);
-          setSelected(next.id);
-          setQuestion("");
+          selectThread(next.id);
           setRefinement(null);
           setError("");
           onConversation?.();
@@ -451,7 +598,7 @@ export default function WorldWorkspace({
           value={selected}
           disabled={busy}
           onChange={(e) => {
-            setSelected(e.target.value);
+            selectThread(e.target.value);
             setError("");
             const c = threads.find((t) => t.id === e.target.value);
             if (c?.saved) void loadThread(c).catch((e) => setError(e.message));
@@ -470,6 +617,16 @@ export default function WorldWorkspace({
   return (
     <section className="wb-conversation" aria-label="AI workspace">
       {historyHost && createPortal(conversationTools, historyHost)}
+      {pinHost &&
+        createPortal(
+          <span>
+            {appliedScope.timeline} · revision {appliedScope.revision} ·{" "}
+            {appliedScope.at == null || appliedScope.at === ""
+              ? "All times"
+              : `Time ${appliedScope.at}`}
+          </span>,
+          pinHost,
+        )}
       <div
         ref={log}
         onScroll={() => {
@@ -484,46 +641,6 @@ export default function WorldWorkspace({
         aria-relevant="additions"
       >
         {!historyHost && conversationTools}
-        <details className="wb-conversation-notice">
-          <summary>Conversation context and history</summary>
-          <p className="wb-muted">
-            {shared
-              ? "World conversations are shared with all current members and saved with attribution. Play stays private."
-              : "Conversations last while this world stays open. Stories and saved proposals persist."}{" "}
-            AI answers use the last three requests and attached references as
-            context; earlier answers are not canon.
-          </p>
-        </details>
-        {shared && (
-          <div className="wb-saved-conversation">
-            {resolved === "play" || thread.private
-              ? "Private conversation"
-              : "Shared world conversation"}
-            {thread.saved && (
-              <>
-                {" "}
-                ·{" "}
-                <a
-                  href={worldHref(scope.worldId, "workspace", {
-                    conversation: thread.id,
-                    revision: thread.scope.revision,
-                    timeline: thread.scope.timeline,
-                  })}
-                >
-                  Link to conversation
-                </a>{" "}
-                <button
-                  type="button"
-                  onClick={() =>
-                    void loadThread(thread).catch((e) => setError(e.message))
-                  }
-                >
-                  Refresh saved results
-                </button>
-              </>
-            )}
-          </div>
-        )}
         {session && (
           <details>
             <summary>
@@ -604,6 +721,16 @@ export default function WorldWorkspace({
                     {message.scope.revision} · {message.scope.timeline}
                   </span>
                   <p className="wb-prose">{message.text}</p>
+                  {message.pending && !busy && (
+                    <button
+                      onClick={() => {
+                        retry.current = message;
+                        starter(message.text, message.intent);
+                      }}
+                    >
+                      Edit unsent message
+                    </button>
+                  )}
                   {message.status && (
                     <small>
                       {message.status === "complete"
@@ -615,6 +742,7 @@ export default function WorldWorkspace({
                     <button
                       disabled={busy}
                       onClick={async () => {
+                        loads.current.delete(thread.id);
                         setBusy(true);
                         setError("");
                         const request = new AbortController();
@@ -674,16 +802,19 @@ export default function WorldWorkspace({
         {error && (
           <div role="alert">
             <p>{error}</p>
-            <button
-              onClick={() =>
-                setQuestion(
-                  thread.messages.filter((m) => m.role === "user").at(-1)
-                    ?.text || "",
-                )
-              }
-            >
-              Edit and retry message
-            </button>
+            {failed.current?.threadId === selected && (
+              <button
+                onClick={() => {
+                  const row = thread.messages.find(
+                    (m) => m.id === failed.current.id,
+                  );
+                  retry.current = row?.pending ? row : null;
+                  starter(failed.current.text, failed.current.intent);
+                }}
+              >
+                Edit and retry message
+              </button>
+            )}
           </div>
         )}
         {busy && (
@@ -703,16 +834,22 @@ export default function WorldWorkspace({
         )}
         <div className="wb-context-actions">
           <button onClick={() => setVisuals((v) => !v)} aria-expanded={visuals}>
-            Show relationships and timeline
+            Relationships &amp; timeline
           </button>
-          <button onClick={onExplore}>Explore published canon</button>
+          <button onClick={onExplore}>Explore canon</button>
         </div>
         {visuals && (
-          <WorldViews
-            records={canon.records}
-            total={canon.total}
-            calendar={canon.calendar}
-            scope={scope}
+          <PinnedViews
+            key={JSON.stringify([
+              path,
+              appliedScope.revision,
+              appliedScope.timeline,
+              appliedScope.at,
+            ])}
+            api={api}
+            path={path}
+            pin={appliedScope}
+            onInspect={onInspect}
           />
         )}
         <details>
@@ -734,6 +871,40 @@ export default function WorldWorkspace({
             onCandidate={candidate}
           />
         </details>
+        <details className="wb-conversation-notice">
+          <summary>Conversation context and history</summary>
+          <p className="wb-muted">
+            {shared
+              ? "World conversations are shared with all current members and saved with attribution. Play stays private."
+              : "Conversations last while this world stays open. Stories and saved proposals persist."}{" "}
+            AI answers use the last three requests and attached references as
+            context; earlier answers are not canon.
+          </p>
+        </details>
+        {shared && thread.saved && (
+          <div className="wb-saved-conversation">
+            Shared world conversation ·{" "}
+            <a
+              href={worldHref(scope.worldId, "workspace", {
+                conversation: thread.id,
+                revision: thread.scope.revision,
+                timeline: thread.scope.timeline,
+                at: thread.scope.at,
+              })}
+            >
+              Link to conversation
+            </a>{" "}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void loadThread(thread).catch((e) => setError(e.message))
+              }
+            >
+              Refresh saved results
+            </button>
+          </div>
+        )}
         {clarify && (
           <div role="status">
             <p>Do you want to ask about published canon or prepare a change?</p>
@@ -770,7 +941,7 @@ export default function WorldWorkspace({
         )}
         {localError && <p role="alert">{localError}</p>}
         <div className="wb-chips">
-          {references.map((r) => (
+          {scopedReferences.map((r) => (
             <button
               type="button"
               key={`${r.id}:${r.revision}:${r.timeline}`}
@@ -794,21 +965,32 @@ export default function WorldWorkspace({
             Use displayed world context
           </button>
         )}
-        <p className="wb-muted">
-          {resolved === "play" && session
-            ? `Session state · ${session.title} · turn ${session.version}`
-            : shared
-              ? thread.private
-                ? "Private conversation"
-                : "Shared world conversation"
-              : "Published context"}{" "}
-          · revision {appliedScope.revision} · {appliedScope.timeline}
+        <p className="wb-audience">
+          {resolved === "play" && session ? (
+            `Private · turn ${session.version}`
+          ) : thread.private ? (
+            "Private"
+          ) : shared ? (
+            <>
+              Shared<span className="wb-sr-only"> world conversation</span>
+            </>
+          ) : (
+            "Local"
+          )}
+          <span className="wb-sr-only">
+            {" "}
+            · revision {appliedScope.revision} · {appliedScope.timeline}
+          </span>
         </p>
         <label className="wb-composer-input">
-          Question or creative direction
+          <span className="wb-sr-only">Question or creative direction</span>
           <textarea
             ref={composer}
-            placeholder="Ask, create, change or explore your world…"
+            placeholder={
+              thread.messages.length
+                ? "Ask a follow-up…"
+                : "Ask, create or explore your world…"
+            }
             value={question}
             maxLength={4000}
             onChange={(e) => {
@@ -822,8 +1004,8 @@ export default function WorldWorkspace({
             disabled={busy || canon.world.archived}
           />
         </label>
-        <label>
-          Intent
+        <label className="wb-intent">
+          <span className="wb-sr-only">Intent</span>
           <select
             value={intent}
             onChange={(e) => {
@@ -847,6 +1029,8 @@ export default function WorldWorkspace({
         </label>
         <button
           className="wb-primary"
+          aria-label="Send message"
+          title="Send message (Ctrl or ⌘ + Enter)"
           disabled={
             busy ||
             canon.world.archived ||
@@ -854,9 +1038,9 @@ export default function WorldWorkspace({
             (["create", "change"].includes(resolved) && !canEdit)
           }
         >
-          Send message
+          Send <span aria-hidden="true">↑</span>
         </button>
-        <small>
+        <small className="wb-sr-only">
           Ctrl/⌘ + Enter to send. Generated changes always need human review.
         </small>
       </form>

@@ -240,6 +240,13 @@ All routes below are under `/api/worlds`, authenticated at external Go. World
 members may read shared content; only the attributed requesting human can start a
 saved message's inference. Existing CSRF/origin and request-size checks apply.
 
+Check the world’s `conversationText` and `reasonReferences` capabilities before
+sending authored text/intent and structured reference IDs respectively. Omit
+unsupported fields with older servers. For shared requests, `text` must equal
+`question` or its final `\nCurrent request:\n` section. The complete question,
+including prior requests and context, still has a 4,000-byte limit. Old messages
+without authored text display their original question.
+
 | Route | Contract |
 | --- | --- |
 | `GET /:world/established-accounts?revision=&timeline=` | Exact-snapshot records, successor map and ledger publication origins. Generic canon/record/MCP reads also support the new kind. |

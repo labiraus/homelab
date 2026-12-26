@@ -90,7 +90,7 @@ func (s *Store) lockWorld(ctx context.Context, world, actor string) (*scope, err
 	sc.world.Role = sc.role
 	sc.world.Superuser = sc.superuser
 	sc.world.SemanticSearch = s.Vector != nil && s.Budget != nil
-	sc.world.Capabilities = map[string]bool{"establishedAccounts": true, "conversations": true, "guides": true, "sandbox": true, "offlineDrafts": true, "suggest": true, "author": sc.can("author"), "administer": sc.can("author"), "configurePublication": sc.superuser}
+	sc.world.Capabilities = map[string]bool{"establishedAccounts": true, "conversations": true, "conversationText": true, "reasonReferences": true, "guides": true, "sandbox": true, "offlineDrafts": true, "suggest": true, "author": sc.can("author"), "administer": sc.can("author"), "configurePublication": sc.superuser}
 	locked = true
 	return sc, nil
 }
