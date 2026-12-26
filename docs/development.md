@@ -8,9 +8,9 @@ covers host provisioning and [testing](testing.md) covers acceptance fixtures.
 
 Install a container runtime, copy `.devcontainer/.env.example` to the ignored
 `.devcontainer/.env`, populate only required local settings, and rebuild the
-Dev Container with its configured features. The Trixie base uses the Docker CLI
-(`moby: false`), because the Docker feature does not support Moby packages on that
-distribution. It still uses the host socket. Keep SSH identities under
+Dev Container with its configured features. The final image runs Bookworm with
+the Docker CLI (`moby: false`) and the host socket. Only the Go toolchain stage
+uses Trixie. Keep SSH identities under
 `.devcontainer/ssh/` and kubeconfig at `.devcontainer/kubeconfig`.
 
 ```bash
@@ -164,8 +164,8 @@ Published private endpoints use wired `http://192.168.8.177:8333` for the Seawee
 
 There is no root `package.json`, `go.mod` or `go.work`. Run Go tests in the
 individual module directory and npm commands in `apps/ui` or `apps/processor`.
-Application modules and CI use Go 1.27.3. The pinned devcontainer base bundles
-Go 1.27.2 and defaults to local-only selection. The devcontainer explicitly sets
+Application modules and CI use Go 1.27.3. The devcontainer Dockerfile copies
+Go 1.27.1 from the toolchain stage and defaults to local-only selection. The devcontainer explicitly sets
 `GOTOOLCHAIN=auto` to download and verify 1.27.3 on first use of an application
 module, so that first run needs network access. Run `go mod tidy` in affected shared
 modules and their consuming services after a dependency change. Verify with
@@ -173,8 +173,10 @@ modules and their consuming services after a dependency change. Verify with
 Use the committed lockfiles with `npm ci`. Follow each app's README for its
 required environment, health endpoints and build commands.
 
-UI browser fixtures consume the completed production build. Finish `npm run build`
-before starting them; never rebuild `dist` while a harness is serving it.
+Workspace browser fixtures start Vite by default and can use an owned loopback
+server via `WORLDBUILDER_BROWSER_URL`. The PWA and real API journeys consume the
+completed production build. Finish `npm run build` before those journeys and
+never rebuild `dist` while a harness is serving it.
 Workspace/PWA fixtures and disposable real API/database journeys are different
 acceptance tiers; see [testing](testing.md).
 

@@ -1,0 +1,13 @@
+name: Documentation links
+on:
+  push:
+    paths: ['**/*.md', 'scripts/build/check-markdown-links.py', '.github/workflows/documentation.yml']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: python3 scripts/build/check-markdown-links.py
