@@ -208,6 +208,36 @@
     - not (minecraft_vm_legacy_backup_dir_stat.stat.islnk | default(false))
     - not minecraft_vm_legacy_target_backup_dir_stat.stat.exists
 
+- name: Install Minecraft world presence check
+  ansible.builtin.copy:
+    src: minecraft-check-world
+    dest: "{{ minecraft_vm_world_check_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Check the selected world before creating profile directories or changing active links
+  ansible.builtin.command:
+    argv:
+      - "{{ minecraft_vm_world_check_path }}"
+      - "{{ minecraft_vm_servers[minecraft_vm_active_server].data_dir }}"
+  changed_when: false
+  when: minecraft_vm_initialize_profile != minecraft_vm_active_server
+
+- name: Inspect a deliberately new profile before initialization
+  ansible.builtin.stat:
+    path: "{{ minecraft_vm_servers[minecraft_vm_active_server].data_dir }}"
+    follow: false
+  register: minecraft_vm_new_data
+  when: minecraft_vm_initialize_profile == minecraft_vm_active_server
+
+- name: Refuse to initialize over existing profile data
+  ansible.builtin.assert:
+    that:
+      - not minecraft_vm_new_data.stat.exists
+    fail_msg: "Initialization requires a new profile. Restore existing or archived worlds first."
+  when: minecraft_vm_initialize_profile == minecraft_vm_active_server
+
 - name: Ensure per-server Minecraft data directories exist
   ansible.builtin.file:
     path: "{{ item.value.data_dir }}"

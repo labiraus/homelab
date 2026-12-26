@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+data="${1:?Expected the profile data directory}"
+level=world
+if [[ -f "$data/server.properties" ]]; then
+  # Treat profile settings as data. Never source a server properties file.
+  level=$(awk '/^[[:space:]]*level-name[[:space:]]*=/ {
+    sub(/^[^=]*=[[:space:]]*/, ""); sub(/\r$/, ""); name=$0; found=1
+  } END {print found ? name : "world"}' "$data/server.properties")
+fi
+if [[ -z "$level" || "$level" == */* || "$level" == *\\* || "$level" == . || "$level" == .. ||
+      ! -f "$data/$level/level.dat" || ! -s "$data/$level/level.dat" ]]; then
+  echo "Missing or invalid world in $data. Check the private offload manifest and restore the complete profile before switching." >&2
+  exit 1
+fi

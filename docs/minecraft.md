@@ -75,6 +75,16 @@ ssh nidavellir 'cat /etc/minecraft/active-server'
 ssh nidavellir 'readlink -f /srv/minecraft/data'
 ```
 
+Both the role and `minecraft-switch` check for a nonempty `level.dat` under
+the configured `level-name` (default `world`) before selecting a profile. Directory
+existence alone is insufficient. Always verify the private offload manifest and
+restore any archived profile first. This local check cannot verify a remote copy.
+
+Only for a deliberately new profile that has never been offloaded, pass the matching
+`-e minecraft_vm_initialize_profile=<new-name>` to the first playbook invocation
+before its data directory exists. Omit it on every later run. The on-box switch
+always requires existing world data.
+
 Switch between managed profiles with:
 
 ```bash
