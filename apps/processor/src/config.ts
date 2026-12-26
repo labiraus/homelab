@@ -1,3 +1,5 @@
+import type { PoolConfig } from "pg";
+
 export interface ProcessorConfig {
 	port: number;
 	natsServers: string[];
@@ -23,7 +25,7 @@ export interface ProcessorConfig {
 	openSearchChunkTokenLimit: number;
 	openSearchChunkCharLimit?: number;
 	openSearchChunkOverlapRate: number;
-	postgresConnectionString: string;
+	postgres: PoolConfig;
 }
 
 function requireEnv(name: string): string {
@@ -65,22 +67,26 @@ export function loadConfig(): ProcessorConfig {
 		openSearchChunkTokenLimit: Number(process.env.OPENSEARCH_CHUNK_TOKEN_LIMIT ?? "384"),
 		openSearchChunkCharLimit: Number(process.env.OPENSEARCH_CHUNK_CHAR_LIMIT ?? "480"),
 		openSearchChunkOverlapRate: Number(process.env.OPENSEARCH_CHUNK_OVERLAP_RATE ?? "0.15"),
-		postgresConnectionString: buildPostgresConnectionString(),
+		postgres: postgresConfig(),
 	};
 }
 
-function buildPostgresConnectionString(): string {
+export function postgresConfig(): PoolConfig {
 	const connectionString = process.env.POSTGRES_CONNECTION_STRING?.trim();
-	if (connectionString) {
-		return connectionString;
+	if (connectionString) return { connectionString };
+
+	const port = Number(process.env.POSTGRES_PORT?.trim() || "5432");
+	if (!Number.isInteger(port) || port < 1 || port > 65535) {
+		throw new Error("Invalid POSTGRES_PORT");
 	}
-
-	const host = requireEnv("POSTGRES_HOST");
-	const port = process.env.POSTGRES_PORT?.trim() || "5432";
-	const user = requireEnv("POSTGRES_USER");
-	const password = requireEnv("POSTGRES_PASSWORD");
-	const database = requireEnv("POSTGRES_DATABASE");
 	const sslmode = process.env.POSTGRES_SSLMODE?.trim() || "disable";
-
-	return `postgres://${user}:${password}@${host}:${port}/${database}?sslmode=${sslmode}`;
+	// Preserve pg's SSL modes while keeping user input out of URL syntax.
+	return {
+		host: requireEnv("POSTGRES_HOST").replace(/^\[(.*)\]$/, "$1"),
+		port,
+		user: requireEnv("POSTGRES_USER"),
+		password: requireEnv("POSTGRES_PASSWORD"),
+		database: requireEnv("POSTGRES_DATABASE"),
+		ssl: sslmode === "disable" ? false : sslmode === "no-verify" ? { rejectUnauthorized: false } : true,
+	};
 }

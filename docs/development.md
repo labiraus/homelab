@@ -19,7 +19,9 @@ cp .devcontainer/.env.example .devcontainer/.env
 
 Do not overwrite an existing local environment file. `make refresh-kubeconfig`
 retrieves the control-plane config over SSH; `make refresh-ssh` renews the local
-certificate; `make refresh-postgres-env` refreshes local PostgreSQL settings.
+certificate. `make refresh-postgres-env` refreshes local PostgreSQL settings.
+Use unescaped credentials for individual `POSTGRES_USER` and `POSTGRES_PASSWORD`
+fields. The Go pool helper encodes them and the processor passes them directly to the driver.
 Use `make postgres` for an interactive localhost-forwarded `psql` session.
 Never reuse that production connection for disposable tests.
 
