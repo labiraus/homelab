@@ -341,42 +341,45 @@
       {{
         (
           kubernetes_manual_node_join_command.stdout
-          | regex_search('--token\\s+([^.\\s]+)\\.[^\\s]+', '\\1')
+          | regex_findall('(?:^| )--token(?: +|=)([a-z0-9]{6})[.]')
           | first
         )
       }}
   when: not kubernetes_manual_node_kubelet_conf.stat.exists
   no_log: true
 
-- name: Read the cluster-info ConfigMap before joining
-  ansible.builtin.command:
-    argv:
-      - kubectl
-      - -n
-      - kube-public
-      - get
-      - configmap
-      - cluster-info
-      - -o
-      - yaml
-  delegate_to: localhost
-  become: false
-  register: kubernetes_manual_node_cluster_info
-  changed_when: false
+- name: Wait for the control plane to sign this worker's discovery information
   when: not kubernetes_manual_node_kubelet_conf.stat.exists
-
-- name: Fail fast when the fresh bootstrap token is not signed into cluster-info
-  ansible.builtin.fail:
-    msg: >-
-      kubeadm join cannot continue for {{ inventory_hostname }} because the fresh
-      bootstrap token ID {{ kubernetes_manual_node_join_token_id }} is missing
-      from kube-public/cluster-info. This usually means the control plane is not
-      signing bootstrap tokens into that ConfigMap yet. Check
-      `docs/recovery.md` for the bootstrap-token JWS recovery note, then
-      rerun the worker playbook.
-  when:
-    - not kubernetes_manual_node_kubelet_conf.stat.exists
-    - "'jws-kubeconfig-' ~ kubernetes_manual_node_join_token_id not in kubernetes_manual_node_cluster_info.stdout"
+  block:
+    - name: Check only the new token's discovery signature
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --request-timeout=5s
+          - -n
+          - kube-public
+          - get
+          - configmap
+          - cluster-info
+          - -o
+          - "jsonpath={.data.jws-kubeconfig-{{ kubernetes_manual_node_join_token_id }}}"
+      delegate_to: localhost
+      become: false
+      register: kubernetes_manual_node_signature
+      changed_when: false
+      no_log: true
+      retries: 10
+      delay: 3
+      until:
+        - kubernetes_manual_node_signature.rc == 0
+        - kubernetes_manual_node_signature.stdout | trim | length > 0
+  rescue:
+    - name: Stop before joining without a signed discovery document
+      ansible.builtin.fail:
+        msg: >-
+          Could not read the fresh token's signature from kube-public/cluster-info
+          for {{ inventory_hostname }}. Check kubectl access and bootstrap signing
+          using `docs/recovery.md` before rerunning the worker playbook.
 
 - name: Join the node to the cluster
   ansible.builtin.command: "{{ kubernetes_manual_node_join_command.stdout }}"

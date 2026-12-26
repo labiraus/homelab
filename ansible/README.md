@@ -147,7 +147,7 @@ This worker playbook:
 - reconnects to the Terraform-created VM over SSH
 - ensures the Kubernetes prerequisites and services are in place
 - fetches a fresh `kubeadm join` command from `yggdrasil`
-- checks that the control plane has signed the fresh bootstrap token into `kube-public/cluster-info` before attempting `kubeadm join`
+- checks the fresh token’s exact `kube-public/cluster-info` signature, allowing ten retries three seconds apart before refusing to join
 - joins the node only when `/etc/kubernetes/kubelet.conf` does not already exist
 - reapplies the repo's per-node labels for all Terraform-managed workers through host vars
 - can enable NVIDIA runtime support on selected Terraform-managed GPU workers such as `helheim`

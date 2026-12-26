@@ -5,14 +5,16 @@ on:
       - 'bin/tf'
       - 'scripts/build/test-tf-wrapper.sh'
       - 'ansible/roles/minecraft_vm/**'
-      - 'ansible/tests/test_minecraft_switch.py'
+      - 'ansible/roles/kubernetes_manual_node/**'
+      - 'ansible/tests/**'
       - '.github/workflows/operator-checks.yml'
   pull_request:
     paths:
       - 'bin/tf'
       - 'scripts/build/test-tf-wrapper.sh'
       - 'ansible/roles/minecraft_vm/**'
-      - 'ansible/tests/test_minecraft_switch.py'
+      - 'ansible/roles/kubernetes_manual_node/**'
+      - 'ansible/tests/**'
       - '.github/workflows/operator-checks.yml'
 permissions:
   contents: read
@@ -24,8 +26,9 @@ jobs:
         with:
           persist-credentials: false
       - run: bash scripts/build/test-tf-wrapper.sh
-      - name: Test the rendered profile switch
+      - name: Test profile switches and worker discovery
         run: |
           python3 -m venv "$RUNNER_TEMP/switch"
-          "$RUNNER_TEMP/switch/bin/python" -m pip install Jinja2==3.1.6
+          "$RUNNER_TEMP/switch/bin/python" -m pip install Jinja2==3.1.6 ansible-core==2.19.15
           "$RUNNER_TEMP/switch/bin/python" ansible/tests/test_minecraft_switch.py
+          "$RUNNER_TEMP/switch/bin/python" ansible/tests/test_worker_join.py

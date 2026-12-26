@@ -17,4 +17,5 @@ Ansible manages external services and guest bootstrap; SeaweedFS is the target, 
 - Load SeaweedFS credentials from local `ansible/.env`; generated Kubernetes Secrets stay under ignored `ansible/out/`. MinIO credential fetching is explicit legacy behavior and must not run during SeaweedFS bootstrap.
 - If a playbook produces operator-facing outputs or generated manifests, document where they land and how they should be applied.
 - Update `ansible/README.md` when changing role expectations, required env vars, or playbook flow.
+- Exercise worker discovery with `tests/test_worker_join.py`. Syntax checks alone miss Ansible filter escaping errors. Retry only the signature read, never token creation or join. Keep the token and signed response out of logs.
 - Before changing an FTB version pin, verify the requested release name against both the live pack API and the version API (`https://api.feed-the-beast.com/v1/modpacks/public/modpack/<pack-id>/<version-id>`). Indexed server-download pages can pair a stale release label with a newer version ID.

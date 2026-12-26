@@ -210,7 +210,13 @@ If `midgard` is intentionally offline afterward, leave it that way. A missing or
 
 ### Terraform-Managed Worker Join
 
-Terraform now builds the worker VM and installs the base Kubernetes packages, but the actual `kubeadm join` step is handled afterward through Ansible rather than through Terraform cloud-init.
+Terraform provisions the worker VM and installs the base packages through
+cloud-init. The shared Proxmox module explicitly declares the null provider for
+its optional destroy-time drain. Confirm the target cluster and node before
+running a destroy plan. The Bedrock component and its module require Terraform
+1.17 or later. Ansible handles `kubeadm join` after provisioning. The shared
+worker role waits for a nonempty discovery signature for the exact new token.
+It retries the read only and stops before join if the signature is unavailable.
 
 GPU-oriented Terraform workers can also declare node-specific cloud-init distro packages in their tfvars. `helheim` now uses that path to install its initial NVIDIA driver package set during first boot, while the follow-up Ansible worker playbook remains the authoritative place that enforces the chosen driver family plus the running-kernel and `-generic` NVIDIA module packages.
 

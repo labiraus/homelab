@@ -79,7 +79,7 @@ bash scripts/worldbuilder/export-crd-schemas.sh /tmp/worldbuilder-schema-check
 /tmp/worldbuilder-checks/bin/python scripts/worldbuilder/validate-custom-resources.py /tmp/worldbuilder-schema-check /tmp/worldbuilder-manifests-REPLACE_WITH_PRINTED_DIRECTORY
 ```
 
-The exporter uses Helm rendering/pulls and public HTTP downloads. It writes version/checksum metadata beside the schemas. Envoy Gateway v1.9.3 and AI Gateway v1.2.0 match repository pins; Gateway API v1.6.3 is the separate bootstrap CRD pin; CNPG chart 0.29.1 and KEDA 2.21.0 match repository pins. Istio 1.30.7 and kube-prometheus-stack 92.14.1 are explicit comparison snapshots because the repo's default upstream chart selectors are unconstrained. Flux comes from the pinned official 2.10.0 install manifest, including its optional controller CRDs. Verify installed versions/CRDs read-only on LAN and rerun against those exact schemas before activation.
+The exporter uses Helm rendering/pulls and public HTTP downloads. It writes version/checksum metadata beside the schemas. Envoy Gateway v1.9.3 and AI Gateway v1.2.0 match repository pins; Gateway API v1.6.3 is the separate bootstrap CRD pin; CNPG chart 0.29.1 and KEDA 2.21.0 match repository pins. Istio base, istiod, schema export and the mesh fixture share the pinned upstream in `helm/bootstrap/istio/values.yaml`. kube-prometheus-stack 92.14.1 is an explicit comparison snapshot because its default upstream chart selector is unconstrained. Flux comes from the pinned official 2.10.0 install manifest, including its optional controller CRDs. Verify installed versions/CRDs read-only on LAN and rerun against those exact schemas before activation.
 
 Every custom resource in base/overlay and feature-activation renders must have a schema; missing schemas fail. This lightweight structural check handles types/required fields/enums/bounds, including Kubernetes IntOrString/nullable conversion. The complete API-server gate below additionally executes built-in validation, CRD validation/CEL and strict unknown-field checks. Neither establishes installed admission behavior.
 
@@ -209,7 +209,7 @@ This is controller discovery and process recovery evidence. It does not establis
 
 ## Mesh fixture
 
-`scripts/worldbuilder/test-mesh.py` exercises the source-rendered external/MCP NetworkPolicies, STRICT PeerAuthentication, browser/delegation/worker/metrics AuthorizationPolicies, native-auth boundaries, Gateway and HTTPRoutes. It uses a fresh, owned Kubernetes 1.37.0 kind cluster with Cilium 1.20.4 and Istio 1.30.7. Production kubeconfig, credentials, source data and network endpoints are never used.
+`scripts/worldbuilder/test-mesh.py` exercises the source-rendered external/MCP NetworkPolicies, STRICT PeerAuthentication, browser/delegation/worker/metrics AuthorizationPolicies, native-auth boundaries, Gateway and HTTPRoutes. It uses a fresh, owned Kubernetes 1.37.0 kind cluster with Cilium 1.20.4 and the same Istio version as the Flux wrapper. Production kubeconfig, credentials, source data and network endpoints are never used.
 
 The shared fixture disables kind's default CNI only for this test, installs Cilium before waiting for node/DNS readiness, and retains the existing ownership-checked exec transport and loopback-only API. Other controller/backup tests keep their normal networking. The bootstrap follows the [Cilium kind installation](https://docs.cilium.io/en/stable/installation/kind/) and [Istio Helm installation](https://istio.io/latest/docs/setup/install/helm/) contracts. Public registry trust can be supplied through the existing bounded `WORLDBUILDER_TEST_CA_BUNDLE` input; TLS verification remains enabled.
 
@@ -402,7 +402,13 @@ directories and stand-ins for Terraform and systemctl. They require no live stat
 | `python3 scripts/build/check-markdown-links.py` | Relative inline link paths against the spelling in the Git index |
 | `python3 scripts/build/test-helm-matrix.py` | Deleted templates, moves between charts and library consumers |
 | `bash scripts/build/test-tf-wrapper.sh` | Concurrent component access, backend cleanup, provider upgrade defaults and destroy confirmation |
+| `python3 ansible/tests/test_worker_join.py` | Delayed signature, missing signature and existing kubelet. Run with the Python environment containing ansible-core 2.19.15. All external commands are simulated. |
 | `python3 ansible/tests/test_minecraft_switch.py` | Rendered switch with missing, empty and present local worlds. Requires Jinja2 and does not access the offload manifest. |
+
+The offline Helm test action passes synthetic empty Docker auth data only to
+the `bootstrap/flux-apps` lint and template commands. Packaging never receives
+that file. A normal render with the pull Secret enabled still requires its
+configured source or an explicitly supplied Docker configuration.
 
 Use `bash scripts/build/test-helm-values.sh` to test packaged overlay parity.
 Missing/null/comment-only overlays must retain defaults; reject non-map and
