@@ -23,6 +23,7 @@ using a separately configured API origin. Production build is `npm run build`;
 ## Tests and image
 
 ```bash
+npm audit --audit-level=high
 npm test
 npm run build
 npm run test:workspace
