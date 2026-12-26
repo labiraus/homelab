@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Exercise a rendered switch against temporary paths and a fake systemctl."""
 import os
 from pathlib import Path

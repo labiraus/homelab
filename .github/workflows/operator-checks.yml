@@ -1,0 +1,31 @@
+name: Operator checks
+on:
+  push:
+    paths:
+      - 'bin/tf'
+      - 'scripts/build/test-tf-wrapper.sh'
+      - 'ansible/roles/minecraft_vm/**'
+      - 'ansible/tests/test_minecraft_switch.py'
+      - '.github/workflows/operator-checks.yml'
+  pull_request:
+    paths:
+      - 'bin/tf'
+      - 'scripts/build/test-tf-wrapper.sh'
+      - 'ansible/roles/minecraft_vm/**'
+      - 'ansible/tests/test_minecraft_switch.py'
+      - '.github/workflows/operator-checks.yml'
+permissions:
+  contents: read
+jobs:
+  local-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/build/test-tf-wrapper.sh
+      - name: Test the rendered profile switch
+        run: |
+          python3 -m venv "$RUNNER_TEMP/switch"
+          "$RUNNER_TEMP/switch/bin/python" -m pip install Jinja2==3.1.6
+          "$RUNNER_TEMP/switch/bin/python" ansible/tests/test_minecraft_switch.py

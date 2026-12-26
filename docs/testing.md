@@ -394,6 +394,16 @@ exclude local `node_modules`/build output so a later COPY cannot replace tested 
 Validate actual images when changing installation. Audit results are dated evidence,
 not permanent vulnerability guarantees.
 
+Run these checks from the repository root. The operator fixtures use temporary
+directories and stand-ins for Terraform and systemctl. They require no live state.
+
+| Command | Coverage |
+| --- | --- |
+| `python3 scripts/build/check-markdown-links.py` | Relative inline link paths against the spelling in the Git index |
+| `python3 scripts/build/test-helm-matrix.py` | Deleted templates, moves between charts and library consumers |
+| `bash scripts/build/test-tf-wrapper.sh` | Concurrent component access, backend cleanup, provider upgrade defaults and destroy confirmation |
+| `python3 ansible/tests/test_minecraft_switch.py` | Rendered switch with missing, empty and present local worlds. Requires Jinja2 and does not access the offload manifest. |
+
 Use `bash scripts/build/test-helm-values.sh` to test packaged overlay parity.
 Missing/null/comment-only overlays must retain defaults; reject non-map and
 multi-document overlays. Render the composed parent/child values, including JSON
