@@ -47,6 +47,8 @@ class HelmMatrixTests(unittest.TestCase):
                 self.assertEqual(selected(), rows[:2])
                 library.unlink()
                 self.assertEqual(selected(), rows[2:])
+                (helm / "libraries/common/Chart.yaml").unlink()
+                self.assertEqual(selected(), rows[2:])
 
 
 if __name__ == "__main__":

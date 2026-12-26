@@ -84,11 +84,14 @@ destructive=false
 approved=false
 if [[ "$action" == destroy ]]; then destructive=true; fi
 for flag in "${extra_tf_args[@]}"; do
-  case "$flag" in
-    -destroy|-destroy=true) destructive=true ;;
-    -auto-approve|-auto-approve=true) approved=true ;;
-    -auto-approve=false) approved=false ;;
-  esac
+  # Terraform accepts both flag prefixes and Go boolean spellings.
+  if [[ "$flag" =~ ^--?destroy(=(1|t|T|true|True|TRUE))?$ ]]; then
+    destructive=true
+  elif [[ "$flag" =~ ^--?auto-approve(=(1|t|T|true|True|TRUE))?$ ]]; then
+    approved=true
+  elif [[ "$flag" =~ ^--?auto-approve= ]]; then
+    approved=false
+  fi
 done
 if [[ "$destructive" == true && "$action" != plan && "$approved" != true ]]; then
   echo "Review a destroy plan first. To confirm destruction, pass -- -auto-approve." >&2

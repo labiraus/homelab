@@ -40,5 +40,12 @@ test ! -e components/fixture/cloud.auto.tf
 grep -q '^init -upgrade=false' log
 if run_wrapper destroy fixture second >refusal.log 2>&1; then exit 1; fi
 grep -q 'confirm destruction' refusal.log
+for arg in -destroy --destroy -destroy=true --destroy=1; do
+  if run_wrapper apply fixture second -- "$arg" >refusal.log 2>&1; then exit 1; fi
+  grep -q 'confirm destruction' refusal.log
+done
+run_wrapper plan fixture second -- -destroy
+run_wrapper apply fixture second
+grep -q '^apply .* -auto-approve' log
 run_wrapper destroy fixture second -- -auto-approve
 grep -q '^destroy .* -auto-approve' log
