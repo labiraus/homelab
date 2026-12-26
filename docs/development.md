@@ -74,20 +74,23 @@ The wrapper script:
 4. Sets `TF_IN_AUTOMATION=1`
 5. Uses `plugin-cache/` for providers
 6. Uses `.tfdata/<ENV>/<component>/<workspace>/` for `TF_DATA_DIR`
-7. Generates `components/<component>/cloud.auto.tf`
-8. Runs `terraform init -upgrade`
+7. Takes an exclusive `flock` for the component before generating `components/<component>/cloud.auto.tf`
+8. Runs `terraform init -upgrade=false` by default. Use `TF_UPGRADE=true` for an intentional provider upgrade.
 9. Runs `terraform <action> -input=false -lock-timeout=5m`
 10. Passes through any extra Terraform args only when provided after `--`
 11. Removes generated `cloud.auto.tf` on exit
 
-The wrapper auto-approves `apply` and `destroy` by default. `plan` does not get `-auto-approve`.
+Install `flock` (util-linux) where the wrapper runs. Overlapping commands on the same
+component in one checkout fail before touching shared files. The lock covers cleanup.
+Ordinary `apply` still auto-approves. Review `make plan-destroy` first. Both `destroy`
+and `apply -destroy` require an explicit `-auto-approve` after `--`.
 
 If you need to pass additional Terraform flags, append them after `--`:
 
 ```bash
 ENV=lab bin/tf apply kubernetes node1 -- -refresh=false
 ENV=lab bin/tf plan minecraft-vm minecraft-node1
-ENV=lab bin/tf destroy kubernetes node1 -- -target=module.kubernetes_vm
+ENV=lab bin/tf destroy kubernetes node1 -- -target=module.kubernetes_vm -auto-approve
 ```
 
 Makefile shortcuts:
@@ -95,7 +98,7 @@ Makefile shortcuts:
 ```bash
 make plan COMPONENT=kubernetes LAYER=node1
 make apply COMPONENT=kubernetes LAYER=node1
-make destroy COMPONENT=kubernetes LAYER=node1
+make destroy COMPONENT=kubernetes LAYER=node1 TF_ARGS=-auto-approve
 make plan COMPONENT=minecraft-vm LAYER=minecraft-node1
 ```
 

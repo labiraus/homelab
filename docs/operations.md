@@ -6,6 +6,10 @@ target workloads in `homelab`; discover resource namespaces independently. Both
 This guide is a procedure, not authorization to execute it or a current health report.
 See [status](status.md) for dated evidence and remaining gates.
 
+Chart discovery checks both sides of moves and maps removed files to their
+surviving parent chart. Changes under a local library also select its consumers.
+Removing a whole chart still requires a separate retirement plan.
+
 ## Read-only discovery
 
 Verify the intended context, actual installed identities and source revisions first:
