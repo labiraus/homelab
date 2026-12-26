@@ -14,7 +14,9 @@ import yaml
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CILIUM_VERSION = '1.20.4'
-ISTIO_VERSION = '1.30.7'
+ISTIO_VALUES = yaml.safe_load((ROOT / 'helm/bootstrap/istio/values.yaml').read_text())
+ISTIO_UPSTREAM = ISTIO_VALUES.pop('upstream')
+ISTIO_VERSION = ISTIO_UPSTREAM['version']
 PYTHON_IMAGE = 'python:3.15.2-alpine3.24'
 
 
@@ -92,10 +94,10 @@ def install_istio(f, schemas):
         if crd['kind'] == 'CustomResourceDefinition':
             f.kubectl('wait', 'crd/' + crd['metadata']['name'], '--for=condition=Established', '--timeout=60s')
     f.apply([{'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': 'istio-system'}}])
-    repo = 'https://istio-release.storage.googleapis.com/charts'
+    repo = ISTIO_UPSTREAM['repository']
     base = render(f, 'istio-base', 'base', 'istio-system', {'defaultRevision': 'default'}, repo, ISTIO_VERSION)
     f.apply(base)
-    values = yaml.safe_load((ROOT / 'helm/bootstrap/istio/values.yaml').read_text())
+    values = copy.deepcopy(ISTIO_VALUES)
     values['pilot'].update(autoscaleEnabled=False, replicaCount=1,
                            resources={'requests': {'cpu': '100m', 'memory': '256Mi'},
                                       'limits': {'memory': '768Mi'}})

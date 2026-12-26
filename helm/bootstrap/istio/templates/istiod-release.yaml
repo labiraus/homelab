@@ -18,11 +18,12 @@ spec:
   chart:
     spec:
       chart: istiod
+      version: {{ .Values.upstream.version | quote }}
       sourceRef:
         kind: HelmRepository
         name: istio
   values:
-{{ toYaml .Values | nindent 4 }}
+{{ toYaml (omit .Values "upstream") | nindent 4 }}
   dependsOn:
     - name: istio-base
       namespace: flux-system

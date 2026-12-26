@@ -22,13 +22,21 @@ runs:
             helm dependency update ${{ github.workspace }}/helm/${{ inputs.chart }}
 
     -
-        name: Lint Helm chart
+        name: Lint and compile the chart offline
         shell: bash
+        env:
+            CHART: ${{ inputs.chart }}
+            VALUES: ${{ inputs.values }}
         run: |
-            helm lint ${{ github.workspace }}/helm/${{ inputs.chart }} -f  ${{ github.workspace }}/helm/${{ inputs.chart }}/${{ inputs.values }} --set global.allowMissingGeneratedSecretRefs=true
-
-    -
-        name: Test Helm chart compilation
-        shell: bash
-        run: |
-            helm template test ${{ github.workspace }}/helm/${{ inputs.chart }} -f  ${{ github.workspace }}/helm/${{ inputs.chart }}/${{ inputs.values }} --set global.allowMissingGeneratedSecretRefs=true
+            set -euo pipefail
+            chart="$GITHUB_WORKSPACE/helm/$CHART"
+            args=(-f "$chart/$VALUES" --set global.allowMissingGeneratedSecretRefs=true)
+            if [[ "$CHART" == bootstrap/flux-apps ]]; then
+              # Offline lookup cannot read flux-system/ghcr-creds. Never package this input.
+              config=$(mktemp)
+              trap 'rm -f "$config"' EXIT
+              printf '%s' '{"auths":{}}' > "$config"
+              args+=(--set-file "imagePullSecret.dockerconfigjson=$config")
+            fi
+            helm lint "$chart" "${args[@]}"
+            helm template test "$chart" "${args[@]}"

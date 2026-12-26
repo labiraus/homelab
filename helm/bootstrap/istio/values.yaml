@@ -1,3 +1,8 @@
+# Shared by both releases, the schema exporter and the disposable mesh gate.
+upstream:
+  repository: https://blob.istio.io/istio-release/charts
+  version: "1.30.9"
+
 meshConfig:
   accessLogFile: /dev/stdout
   extensionProviders:

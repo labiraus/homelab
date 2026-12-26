@@ -14,6 +14,7 @@ spec:
   chart:
     spec:
       chart: base
+      version: {{ .Values.upstream.version | quote }}
       sourceRef:
         kind: HelmRepository
         name: istio
