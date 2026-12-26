@@ -162,6 +162,6 @@ function testConfig(): ProcessorConfig {
 		openSearchVectorDimensions: 1024,
 		openSearchChunkTokenLimit: 384,
 		openSearchChunkOverlapRate: 0.15,
-		postgresConnectionString: "postgres://app:secret@app-db/app",
+		postgres: { connectionString: "postgres://app:secret@app-db/app" },
 	};
 }

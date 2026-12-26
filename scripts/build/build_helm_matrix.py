@@ -84,15 +84,18 @@ def source_app_name(rel_path: str) -> str | None:
 
 
 def map_chart_file_to_dir(rel_path: str) -> str | None:
-    path = REPO_ROOT / rel_path
-    if not path.exists():
-        return None
-
-    current = path.parent if path.is_file() else path
+    # Git reports file paths, including removed templates and old rename paths.
+    # Only the owning chart needs to survive in the checkout.
+    current = (REPO_ROOT / rel_path).parent
     while current != REPO_ROOT and current != HELM_ROOT:
         if (current / "Chart.yaml").exists():
             return current.relative_to(HELM_ROOT).as_posix()
         current = current.parent
+    # A removed library can still have consumers. Let their normal build
+    # report the missing dependency instead of silently skipping publication.
+    parts = Path(rel_path).parts
+    if len(parts) >= 4 and parts[:2] == ("helm", "libraries"):
+        return f"libraries/{parts[2]}"
     return None
 
 
@@ -100,7 +103,7 @@ def changed_files(before_sha: str, current_sha: str) -> list[str] | None:
     if not git_object_exists(before_sha) or not git_object_exists(current_sha):
         return None
 
-    output = git("diff", "--name-only", before_sha, current_sha)
+    output = git("diff", "--no-renames", "--name-only", before_sha, current_sha)
     return [line for line in output.splitlines() if line]
 
 

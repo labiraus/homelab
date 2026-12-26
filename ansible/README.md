@@ -186,7 +186,7 @@ Managed Minecraft VM state:
 - restores ownership of drifted preinstalled profile data before the one-shot refresh so the setup container can rewrite existing CurseForge override paths
 - retries the one-shot CurseForge refresh to ride through transient ForgeCDN DNS or download failures
 - supports per-profile `remove_mod_globs` before installing `extra_mods`; `atm11` currently uses `extra_mods` only for the server-side Connectivity login-timeout mitigation
-- installs `minecraft-switch` on the VM so operators can swap profiles locally without editing repo vars
+- installs `minecraft-switch` and `minecraft-check-world`. Profile selection requires existing world data. See [first initialization and restore checks](../docs/minecraft.md#service-management) before applying the role or switching.
 - exposes the game directly on TCP `25565`
 
 Current seeded profiles:

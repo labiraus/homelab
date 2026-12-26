@@ -14,6 +14,9 @@ minecraft_vm_active_server_file: "{{ minecraft_vm_etc_dir }}/active-server"
 minecraft_vm_active_env_link: "{{ minecraft_vm_etc_dir }}/minecraft.env"
 minecraft_vm_active_runtime_link: "{{ minecraft_vm_etc_dir }}/runtime.env"
 minecraft_vm_switch_script_path: /usr/local/bin/minecraft-switch
+minecraft_vm_world_check_path: /usr/local/bin/minecraft-check-world
+# Set once via extra vars only for a deliberately new, never-offloaded profile.
+minecraft_vm_initialize_profile: ""
 minecraft_vm_launcher_script_path: /usr/local/bin/minecraft-launch
 minecraft_vm_rcon_port: "25575"
 minecraft_vm_supported_start_modes:

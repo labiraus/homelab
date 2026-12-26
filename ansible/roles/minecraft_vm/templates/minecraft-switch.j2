@@ -39,6 +39,8 @@ for required_path in "$env_target" "$runtime_target" "$data_target" "$backup_tar
   fi
 done
 
+"{{ minecraft_vm_world_check_path }}" "$data_target"
+
 update_link() {
   local target="$1"
   local link="$2"

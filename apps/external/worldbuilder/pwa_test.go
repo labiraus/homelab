@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func setTestPolicy(t *testing.T, h *harness, w, mode string, n int) {
@@ -148,7 +149,11 @@ func TestConversationAttributionScopeAndResumption(t *testing.T) {
 	h.call("reader@example.test", "POST", p+"/conversations", c, 200)
 	route := p + "/conversations/" + c.ID + "/messages"
 	id := uuid.NewString()
-	b := map[string]any{"id": id, "request": ReasonInput{Workflow: "canon_query", Question: "What happened?", Timeline: "main"}}
+	req := ConversationRequest{ReasonInput: ReasonInput{Workflow: "canon_query", Question: "Earlier requests\nCurrent request:\nWhat happened?", Timeline: "main"}, Text: "What happened?", Intent: "ask"}
+	b := map[string]any{"id": id, "request": req}
+	invalid := req
+	invalid.Text = "unrelated"
+	h.call("reader@example.test", "POST", route, map[string]any{"id": uuid.NewString(), "request": invalid}, 422)
 	h.call("reader@example.test", "POST", route, b, 200)
 	h.call("reader@example.test", "POST", route, b, 200)
 	h.call("editor@example.test", "POST", route, b, 409)
@@ -163,6 +168,10 @@ func TestConversationAttributionScopeAndResumption(t *testing.T) {
 		t.Fatal("duplicate inference", calls)
 	}
 	raw := h.call("editor@example.test", "GET", route, nil, 200)
+	var messages []ConversationMessage
+	if err := json.Unmarshal(raw, &messages); err != nil || len(messages) != 1 || !reflect.DeepEqual(messages[0].Request, req) {
+		t.Fatalf("message lost the original text or generation context: %s", raw)
+	}
 	if !bytes.Contains(raw, []byte("reader@example.test")) {
 		t.Fatal("attribution lost")
 	}
@@ -257,5 +266,56 @@ func TestAdministratorRegistryAndFinalProtection(t *testing.T) {
 	}
 	if _, err = tx.Exec(context.Background(), `SELECT worldbuilder.set_administrator($1,$1,false,'last')`, target); err == nil {
 		t.Fatal("removed final Administrator")
+	}
+}
+
+func TestGenerationReleasesWorldLockAndRechecksAuthority(t *testing.T) {
+	for _, scenario := range []string{"read", "revoke", "story"} {
+		t.Run(scenario, func(t *testing.T) {
+			h := setup(t)
+			p := "/" + h.world()
+			const actor = "reader@example.test"
+			input := ReasonInput{Workflow: "canon_query", Question: "Who?", Timeline: "main"}
+			if scenario == "story" {
+				input.SessionID = uuid.NewString()
+				input.Workflow = "story_turn"
+				input.ExpectedVersion = new(int64)
+				h.call(actor, "POST", p+"/sessions", map[string]any{"id": input.SessionID, "title": "Story", "pinnedRevision": 0, "timeline": "main"}, 200)
+			}
+			started, release := make(chan struct{}), make(chan struct{})
+			h.handler = Handler(&Store{Pool: h.pool, Reasoner: func(ctx context.Context, r ReasonRequest) (ReasonResult, error) {
+				close(started)
+				select {
+				case <-release:
+					return ReasonResult{Answer: "Unknown", Unknown: true}, nil
+				case <-time.After(8 * time.Second):
+					return ReasonResult{}, context.DeadlineExceeded
+				}
+			}}, func(r *http.Request) (string, bool) { return r.Header.Get("Test-Actor"), true })
+			done := make(chan int, 1)
+			go func() { code, _ := h.request(actor, "POST", p+"/reason", input); done <- code }()
+			select {
+			case <-started:
+			case code := <-done:
+				t.Fatalf("reasoner never started: %d", code)
+			case <-time.After(10 * time.Second):
+				t.Fatal("timed out waiting for provider")
+			}
+			want := 200
+			switch scenario {
+			case "read":
+				h.call("editor@example.test", "GET", p+"/canon?timeline=main", nil, 200)
+			case "revoke":
+				h.call("owner@example.test", "POST", p+"/administration", AdminRequest{RequestID: uuid.NewString(), ExpectedVersion: 3, Action: "remove_member", Principal: actor, Reason: "Revoke"}, 200)
+				want = 404
+			case "story":
+				h.call(actor, "POST", p+"/sessions/"+input.SessionID+"/turns", Turn{RequestID: uuid.NewString(), Narration: "A new scene"}, 200)
+				want = 409
+			}
+			close(release)
+			if code := <-done; code != want {
+				t.Fatalf("completion after %s: got %d, want %d", scenario, code, want)
+			}
+		})
 	}
 }

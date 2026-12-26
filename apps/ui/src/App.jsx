@@ -2435,7 +2435,10 @@ function App() {
 
 				<nav className="topbar-nav" aria-label="Primary">
 					{page === "worlds" && authStatus?.valid ? <><div id="world-header-tools" /><div id="world-header-search" /></> : null}
-				{authStatus?.valid ? <button type="button" className="topbar-tab" title="Browse all worlds" onClick={() => navigateToPage("worlds")}>Worlds</button> : null}
+				{authStatus?.valid ? <button type="button" className="topbar-tab worlds-link" title="Browse all worlds" aria-label="Worlds" onClick={() => navigateToPage("worlds")}>
+						<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21"/></svg>
+						<span>Worlds</span>
+					</button> : null}
 					{page !== "worlds" && documentTools}
 				</nav>
 

@@ -60,7 +60,7 @@ async function main(): Promise<void> {
 	for (;;) {
 		let nc: Awaited<ReturnType<typeof connect>> | undefined;
 		try {
-			pool = new Pool({ connectionString: config.postgresConnectionString });
+			pool = new Pool(config.postgres);
 			await ensureSchema(pool);
 			await ensureOpenSearchResources(config);
 

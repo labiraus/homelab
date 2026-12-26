@@ -10,6 +10,11 @@ async function fixture(page, options = {}) {
     defaultTimeline: "main",
     role: "editor",
     ...options.world,
+    capabilities: {
+      conversationText: true,
+      reasonReferences: true,
+      ...options.world?.capabilities,
+    },
   };
   const worlds = options.worlds || [
     world,
@@ -109,13 +114,22 @@ async function fixture(page, options = {}) {
       if (body) conversations.push(body);
       data = body || conversations;
     } else if (url.pathname.endsWith("/messages")) {
-      if (body)
+      const conversation = url.pathname.split("/").at(-2);
+      if (body && options.failMessage === body.request.text) {
+        options.failMessage = null;
+        return route.fulfill({
+          status: 503,
+          json: { error: "Message not saved" },
+        });
+      }
+      if (body && !messages.some((m) => m.id === body.id))
         messages.push({
           ...body,
+          conversation,
           actor: "editor@example.test",
           status: "saved",
         });
-      data = body || messages;
+      data = body || messages.filter((m) => m.conversation === conversation);
     } else if (
       url.pathname.endsWith("/reason") ||
       url.pathname.endsWith("/generate")
@@ -284,6 +298,9 @@ for (const width of [320, 390, 768, 1024, 1440])
         .filter((c) => c.path.endsWith("/messages") && c.body)
         .at(-1).body.request;
       expect(followup).toMatchObject({
+        text: "Who supported him?",
+        intent: "ask",
+        references: ["aldric"],
         revision: 7,
         timeline: "main",
         workflow: "canon_query",
@@ -404,7 +421,8 @@ for (const width of [320, 390, 768, 1024, 1440])
           name: "Save AI candidate as draft",
           exact: true,
         }),
-      ).toBeDisabled();
+      ).toHaveCount(0);
+      await expect(refined.getByText(/Draft saved/)).toBeVisible();
       await page.screenshot({
         path: test.info().outputPath(`review-return-${theme}-${width}.png`),
       });
@@ -1098,4 +1116,236 @@ test("long replies and bounded multiline input preserve the composer and indepen
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+});
+
+for (const theme of ["light", "dark"]) {
+  test(`the answer and Send remain on screen after submitting in a short ${theme} window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await fixture(page, {
+      world: { role: "author", capabilities: { conversations: true } },
+    });
+    await page.evaluate(
+      (theme) => (document.documentElement.dataset.theme = theme),
+      theme,
+    );
+    await send(page, "Who ruled the northern houses?");
+    const answer = page.getByText("Aldric ruled the northern houses.", {
+      exact: true,
+    });
+    await expect(answer).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", { name: "Send message" }),
+    ).toBeInViewport({ ratio: 1 });
+    const area = await page.locator(".wb-thread").boundingBox();
+    expect(area.height).toBeGreaterThan(200);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    await page.screenshot({
+      path: test.info().outputPath(`short-answer-${theme}.png`),
+    });
+  });
+}
+
+test("a failed shared message survives refresh and retries the same submission", async ({
+  page,
+}) => {
+  const state = await fixture(page, {
+    world: { role: "author", capabilities: { conversations: true } },
+    failMessage: "Why did Aldric leave?",
+  });
+  await send(page, "Who is Aldric?");
+  await expect(page.locator(".wb-response")).toHaveCount(1);
+  await send(page, "Why did Aldric leave?");
+  await expect(page.getByRole("alert")).toContainText("Message not saved");
+  await page.getByRole("button", { name: "Refresh saved results" }).click();
+  await expect(page.getByText("Reply saved", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit and retry message" }).click();
+  await expect(page.getByLabel("Question or creative direction")).toHaveValue(
+    "Why did Aldric leave?",
+  );
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.locator(".wb-response")).toHaveCount(2);
+  const posts = state.calls.filter(
+    (c) => c.body && c.path.endsWith("/messages"),
+  );
+  expect(posts).toHaveLength(3);
+  expect(posts[1].body).toEqual(posts[2].body);
+});
+
+test("browser history, graph and authored text follow the saved thread", async ({
+  page,
+}) => {
+  const state = await fixture(page, {
+    world: { role: "author", capabilities: { conversations: true } },
+  });
+  await send(page, "Who is Aldric?");
+  await expect(page.locator(".wb-response")).toHaveCount(1);
+  const first = page.url();
+  const intent = page.getByRole("combobox", { name: "Intent", exact: true });
+  await intent.selectOption("play");
+  await expect(page.locator(".wb-saved-conversation")).toContainText(
+    "Shared world conversation",
+  );
+  await intent.selectOption("auto");
+  await nav(page, "Explore");
+  await page.getByText("Timeline and history filters", { exact: true }).click();
+  await page.getByLabel("Historical revision", { exact: true }).fill("3");
+  await page.getByLabel("Fictional time", { exact: true }).fill("0");
+  await page.getByRole("button", { name: "Load canon", exact: true }).click();
+  await expect(
+    page.getByText(/Showing .*of .*records at revision 3/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back to conversation" }).click();
+  await page.getByRole("button", { name: "Relationships & timeline" }).click();
+  await expect(page.locator(".wb-conversation .world-views")).toContainText(
+    "Revision 7, timeline main, fictional time all times",
+  );
+  const graphCall = state.calls
+    .filter((c) => c.path.endsWith("/canon") && !c.query.kind)
+    .at(-1);
+  expect(graphCall.query.revision).toBe("7");
+  expect(graphCall.query.at).toBeUndefined();
+  await send(page, "Why did he leave?");
+  await expect(page.locator(".wb-response:visible")).toHaveCount(2);
+  await expect(page).toHaveURL(first);
+  await page
+    .getByRole("button", { name: "New conversation", exact: true })
+    .click();
+  await send(page, "What is Ashfall?");
+  await expect(page.locator(".wb-response:visible")).toHaveCount(1);
+  const second = page.url();
+  expect(second).not.toBe(first);
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(first);
+  await expect(page.locator(".wb-user-message:visible .wb-prose")).toHaveText([
+    "Who is Aldric?",
+    "Why did he leave?",
+  ]);
+  await page.goForward();
+  await page.goForward();
+  await expect(page).toHaveURL(second);
+  await expect(page.locator(".wb-user-message:visible .wb-prose")).toHaveText([
+    "What is Ashfall?",
+  ]);
+  await page.goto(first);
+  await page.reload();
+  await expect(page.locator(".wb-user-message:visible .wb-prose")).toHaveText([
+    "Who is Aldric?",
+    "Why did he leave?",
+  ]);
+});
+
+test("saving a generated turn preserves unsent narration and staged world work", async ({
+  page,
+}) => {
+  const state = await fixture(page, {
+    world: { role: "author", capabilities: { conversations: true } },
+    sessions: [
+      {
+        id: "saved",
+        title: "Saved journey",
+        pinnedRevision: 3,
+        timeline: "main",
+        version: 4,
+        state: {},
+        memory: {},
+      },
+    ],
+    turns: [{ version: 4, narration: "The old city gate." }],
+  });
+  await nav(page, "Drafts & Proposals");
+  await page
+    .getByRole("combobox", { name: "Record kind", exact: true })
+    .selectOption("source");
+  await page.getByLabel("Stable ID", { exact: true }).fill("notes");
+  await page.getByLabel("Label", { exact: true }).fill("Witness notes");
+  await page.getByRole("button", { name: "Stage record", exact: true }).click();
+  await page.getByLabel("Reason for change", { exact: true }).fill("New notes");
+  await nav(page, "Stories");
+  await page.getByRole("button", { name: "Resume Saved journey" }).click();
+  await page.getByText("Manual narration authoring", { exact: true }).click();
+  await page.getByLabel("Next narration").fill("Manual unfinished narration");
+  await page.getByLabel("Your action", { exact: true }).fill("Open the gate");
+  await page
+    .getByRole("button", { name: "Continue scene", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Save candidate as provisional turn" })
+    .click();
+  await expect(page.getByText(/Turn saved as private/)).toBeVisible();
+  expect(
+    state.calls.find((c) => c.body && c.path.endsWith("/turns")).body
+      .operations,
+  ).toEqual([]);
+  await expect(page.getByLabel("Next narration")).toHaveValue(
+    "Manual unfinished narration",
+  );
+  await expect(
+    page.getByText(/Saved writing belongs to a different story version/),
+  ).toBeVisible();
+  await nav(page, "Drafts & Proposals");
+  await expect(
+    page.getByRole("button", { name: "Remove from draft" }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByLabel("Reason for change", { exact: true }),
+  ).toHaveValue("New notes");
+});
+
+test("an offline turn gets a local receipt without claiming server confirmation", async ({
+  page,
+}) => {
+  const state = await fixture(page, {
+    world: {
+      role: "author",
+      capabilities: { conversations: true, offlineDrafts: true },
+    },
+    sessions: [
+      {
+        id: "saved",
+        title: "Saved journey",
+        pinnedRevision: 3,
+        timeline: "main",
+        version: 4,
+        state: {},
+        memory: {},
+      },
+    ],
+    turns: [{ version: 4, narration: "The old city gate." }],
+  });
+  await page
+    .getByRole("button", { name: "Authentication menu" })
+    .first()
+    .click();
+  await page.getByText(/App and offline writing/).click();
+  await page
+    .getByRole("button", { name: "Enable offline writing on this device" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Sync saved work", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await nav(page, "Stories");
+  await page.getByRole("button", { name: "Resume Saved journey" }).click();
+  await page.getByLabel("Your action", { exact: true }).fill("Open the gate");
+  await page
+    .getByRole("button", { name: "Continue scene", exact: true })
+    .click();
+  const save = page.getByRole("button", {
+    name: "Save candidate as provisional turn",
+  });
+  await expect(save).toBeVisible();
+  await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
+  await save.click();
+  await expect(page.getByText(/Turn saved on this device/)).toBeVisible();
+  await expect(page.getByText("Waiting to sync")).toBeVisible();
+  await expect(
+    page.getByText(/Turn saved as private session state/),
+  ).toHaveCount(0);
+  expect(state.sessions[0].version).toBe(4);
 });

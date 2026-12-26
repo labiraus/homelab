@@ -154,3 +154,150 @@
 .wb-draft-artifact fieldset { min-width: 0; }
 .wb-draft-artifact input { width: 100%; }
 .wb-saved-conversation { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .5rem; color: var(--muted); }
+
+/* The library, search, account and menu stay in the same row at phone widths. */
+.world-shell .topbar {
+  background: var(--surface);
+  border-color: var(--line);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "brand nav actions";
+}
+.world-shell .workspace > .worldbuilder.workspace-shell { padding: 0; }
+.world-shell .topbar-nav { overflow: visible; padding: 0; }
+.world-shell .brand-label, .world-shell .topbar-tab,
+.world-shell .auth-toggle, .world-shell .wb-header-search { color: var(--ink); }
+.world-shell .brand-label, .topbar .wb-world-tools select {
+  font: 400 1.2rem "IBM Plex Serif", Georgia, serif;
+}
+.world-shell .brand-label { color: var(--brand); }
+.world-shell .brand-mark { display: none; }
+.world-shell .auth-avatar { background: var(--bg-accent); color: var(--brand); }
+.world-shell .auth-toggle { border-color: var(--line); min-height: 44px; }
+.world-shell .worlds-link, .wb-header-search {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: .5rem;
+}
+.world-shell .worlds-link svg { color: var(--brand); }
+.app-shell:not(.world-shell) .worlds-link svg { display: none; }
+#world-header-search { flex: 0 0 auto; margin-left: auto; }
+.world-shell .worlds-link:hover, .world-shell .wb-header-search:hover,
+.world-shell .auth-toggle:hover, .world-shell .auth-toggle[aria-expanded="true"] {
+  background: var(--bg-accent);
+}
+.topbar .wb-world-tools select { background: var(--surface); border-color: transparent; }
+.wb-world[data-section="workspace"] .wb-main { background: var(--surface); border-radius: 1rem; }
+.world-shell .wb-scope-bar { align-items: center; gap: .25rem; padding: .12rem 0; }
+.world-shell .wb-scope-bar button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .35rem;
+  min-width: 44px;
+  margin: 0;
+  padding: .4rem;
+  border-color: transparent;
+  background: transparent;
+  font-size: .875rem;
+}
+.world-shell .wb-scope-bar .wb-review-link { margin-left: auto; }
+.world-shell .wb-scope-bar button:hover { background: var(--surface-muted); }
+.wb-nav-toggle { order: -1; }
+.worldbuilder .wb-review-link { color: var(--brand); font-weight: 600; }
+.wb-sync-status { order: 2; }
+.wb-section-pin { color: var(--muted); }
+.world-shell .wb-thread { padding: 0 1rem; overscroll-behavior: contain; }
+.wb-messages { gap: 1rem; }
+.wb-user-message .wb-prose {
+  font: 400 clamp(1.45rem, 2.4vw, 2rem)/1.3 "IBM Plex Serif", Georgia, serif;
+  letter-spacing: -.025em;
+  margin: .35rem 0;
+}
+.wb-user-message span, .wb-response header .wb-status {
+  display: inline-block;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--brand);
+  background: transparent;
+  padding: 0;
+  border: 0;
+}
+.wb-response header { gap: .25rem .8rem; font-size: .8rem; }
+.wb-response > .wb-prose { font-size: 1.08rem; margin-block: .65rem; }
+.worldbuilder .wb-source-preview { border: 1px solid var(--line); padding: .85rem 1rem; }
+.wb-source-preview h4 { font: 400 1.35rem "IBM Plex Serif", Georgia, serif; }
+.wb-source-preview .wb-status { padding: 0; border: 0; color: var(--muted); }
+.wb-source-preview .wb-prose { margin-block: .4rem; }
+.worldbuilder .wb-source-preview button, .wb-context-actions button {
+  color: var(--brand);
+  margin: 0;
+  padding-inline: .2rem;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 600;
+}
+.wb-context-actions { gap: .25rem .75rem; font-size: .9rem; }
+.wb-thread > details, .wb-response > details, .wb-saved-conversation { font-size: .92rem; }
+.wb-thread summary { color: var(--muted); }
+.wb-saved-conversation { margin-bottom: 1rem; }
+.wb-conversation .wb-composer {
+  border-color: var(--line);
+  box-shadow: 0 -4px 16px rgb(30 35 40 / 5%);
+  margin-inline: .6rem;
+}
+.wb-conversation .wb-composer textarea {
+  min-height: 44px;
+  height: 44px;
+  field-sizing: content;
+  block-size: auto;
+  border: 0;
+  background: transparent;
+}
+.wb-composer .wb-chips:empty { display: none; }
+.wb-composer .wb-intent { grid-column: 1; order: 1; }
+.wb-composer .wb-intent select { border-color: transparent; color: var(--brand); font-weight: 600; }
+.wb-composer > p.wb-audience { grid-column: 2; order: 2; font-size: .86rem; color: var(--muted); }
+.wb-composer .wb-primary { grid-column: 3; order: 3; min-width: 5.5rem; }
+.wb-composer small { color: var(--muted); }
+.wb-review-queue { scroll-margin-top: calc(var(--shell-topbar-height) + .5rem); }
+.worldbuilder .wb-explore-filters { align-items: end; gap: .4rem; margin: .5rem 0; }
+.worldbuilder .wb-explore-filters label { margin: 0; }
+.worldbuilder .wb-explore-filters .wb-advanced-filters { order: 2; }
+.wb-story-scene .wb-prose { font-size: 1.1rem; }
+@media (max-width: 900px) {
+  .world-shell .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "nav actions";
+    gap: .25rem;
+    padding: .45rem .55rem;
+  }
+  .world-shell .topbar-brand, .world-shell .worlds-link span,
+  .world-shell .wb-header-search span, .topbar .wb-menu-label,
+  .world-shell .auth-toggle-label, .world-shell .auth-toggle .status-dot { display: none; }
+  .world-shell .topbar-nav { gap: 0; }
+  .world-shell .worlds-link { order: -1; padding: 0; }
+  .world-shell .auth-toggle, .topbar .wb-world-menu-trigger { width: 44px; justify-content: center; padding: 0; }
+  .topbar .wb-world-tools { gap: 0; }
+  .topbar .wb-world-tools select { font-size: 1rem; padding-inline: .2rem; }
+  #world-header-tools { max-width: none; }
+  .worldbuilder .wb-composer { grid-template-columns: minmax(0, 9rem) minmax(3.5rem, 1fr) auto; gap: .4rem; }
+  .worldbuilder .wb-review-link { font-size: .8rem; }
+}
+@media (max-width: 520px) {
+  .world-shell .wb-scope-bar button { font-size: .8rem; padding-inline: .2rem; }
+  .world-shell .wb-pin { flex: 1 1 0; justify-content: flex-start; min-width: 0; }
+  .wb-scope-bar .wb-sync-status { flex-basis: 100%; font-size: .8rem; }
+  .world-shell .wb-return span + span { display: none; }
+  .world-shell .wb-thread { padding-inline: .7rem; }
+  .world-shell .workspace { width: calc(100% - 1rem); }
+  .wb-conversation .wb-composer { margin-inline: .25rem; }
+  .worldbuilder .wb-explore-filters > label { flex-basis: 42%; }
+  .worldbuilder .wb-explore-filters > label:first-child { flex-basis: 100%; }
+}

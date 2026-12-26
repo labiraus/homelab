@@ -8,9 +8,9 @@ covers host provisioning and [testing](testing.md) covers acceptance fixtures.
 
 Install a container runtime, copy `.devcontainer/.env.example` to the ignored
 `.devcontainer/.env`, populate only required local settings, and rebuild the
-Dev Container with its configured features. The Trixie base uses the Docker CLI
-(`moby: false`), because the Docker feature does not support Moby packages on that
-distribution. It still uses the host socket. Keep SSH identities under
+Dev Container with its configured features. The final image runs Bookworm with
+the Docker CLI (`moby: false`) and the host socket. Only the Go toolchain stage
+uses Trixie. Keep SSH identities under
 `.devcontainer/ssh/` and kubeconfig at `.devcontainer/kubeconfig`.
 
 ```bash
@@ -19,7 +19,9 @@ cp .devcontainer/.env.example .devcontainer/.env
 
 Do not overwrite an existing local environment file. `make refresh-kubeconfig`
 retrieves the control-plane config over SSH; `make refresh-ssh` renews the local
-certificate; `make refresh-postgres-env` refreshes local PostgreSQL settings.
+certificate. `make refresh-postgres-env` refreshes local PostgreSQL settings.
+Use unescaped credentials for individual `POSTGRES_USER` and `POSTGRES_PASSWORD`
+fields. The Go pool helper encodes them and the processor passes them directly to the driver.
 Use `make postgres` for an interactive localhost-forwarded `psql` session.
 Never reuse that production connection for disposable tests.
 
@@ -74,20 +76,23 @@ The wrapper script:
 4. Sets `TF_IN_AUTOMATION=1`
 5. Uses `plugin-cache/` for providers
 6. Uses `.tfdata/<ENV>/<component>/<workspace>/` for `TF_DATA_DIR`
-7. Generates `components/<component>/cloud.auto.tf`
-8. Runs `terraform init -upgrade`
+7. Takes an exclusive `flock` for the component before generating `components/<component>/cloud.auto.tf`
+8. Runs `terraform init -upgrade=false` by default. Use `TF_UPGRADE=true` for an intentional provider upgrade.
 9. Runs `terraform <action> -input=false -lock-timeout=5m`
 10. Passes through any extra Terraform args only when provided after `--`
 11. Removes generated `cloud.auto.tf` on exit
 
-The wrapper auto-approves `apply` and `destroy` by default. `plan` does not get `-auto-approve`.
+Install `flock` (util-linux) where the wrapper runs. Overlapping commands on the same
+component in one checkout fail before touching shared files. The lock covers cleanup.
+Ordinary `apply` still auto-approves. Review `make plan-destroy` first. Both `destroy`
+and `apply -destroy` require an explicit `-auto-approve` after `--`.
 
 If you need to pass additional Terraform flags, append them after `--`:
 
 ```bash
 ENV=lab bin/tf apply kubernetes node1 -- -refresh=false
 ENV=lab bin/tf plan minecraft-vm minecraft-node1
-ENV=lab bin/tf destroy kubernetes node1 -- -target=module.kubernetes_vm
+ENV=lab bin/tf destroy kubernetes node1 -- -target=module.kubernetes_vm -auto-approve
 ```
 
 Makefile shortcuts:
@@ -95,7 +100,7 @@ Makefile shortcuts:
 ```bash
 make plan COMPONENT=kubernetes LAYER=node1
 make apply COMPONENT=kubernetes LAYER=node1
-make destroy COMPONENT=kubernetes LAYER=node1
+make destroy COMPONENT=kubernetes LAYER=node1 TF_ARGS=-auto-approve
 make plan COMPONENT=minecraft-vm LAYER=minecraft-node1
 ```
 
@@ -164,8 +169,8 @@ Published private endpoints use wired `http://192.168.8.177:8333` for the Seawee
 
 There is no root `package.json`, `go.mod` or `go.work`. Run Go tests in the
 individual module directory and npm commands in `apps/ui` or `apps/processor`.
-Application modules and CI use Go 1.27.3. The pinned devcontainer base bundles
-Go 1.27.2 and defaults to local-only selection. The devcontainer explicitly sets
+Application modules and CI use Go 1.27.3. The devcontainer Dockerfile copies
+Go 1.27.1 from the toolchain stage and defaults to local-only selection. The devcontainer explicitly sets
 `GOTOOLCHAIN=auto` to download and verify 1.27.3 on first use of an application
 module, so that first run needs network access. Run `go mod tidy` in affected shared
 modules and their consuming services after a dependency change. Verify with
@@ -173,8 +178,10 @@ modules and their consuming services after a dependency change. Verify with
 Use the committed lockfiles with `npm ci`. Follow each app's README for its
 required environment, health endpoints and build commands.
 
-UI browser fixtures consume the completed production build. Finish `npm run build`
-before starting them; never rebuild `dist` while a harness is serving it.
+Workspace browser fixtures start Vite by default and can use an owned loopback
+server via `WORLDBUILDER_BROWSER_URL`. The PWA and real API journeys consume the
+completed production build. Finish `npm run build` before those journeys and
+never rebuild `dist` while a harness is serving it.
 Workspace/PWA fixtures and disposable real API/database journeys are different
 acceptance tiers; see [testing](testing.md).
 

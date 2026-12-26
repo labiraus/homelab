@@ -129,12 +129,12 @@ function SourcePreview({ api, path, scope, onInspect }) {
             : "Loading published source…"}
         </p>
       )}
-      <button onClick={() => onInspect(scope)}>Open source · {scope.id}</button>
-      {record && (
-        <button onClick={() => onInspect(scope)}>
-          Inspect details and follow up
-        </button>
-      )}
+      <button
+        onClick={() => onInspect(scope)}
+        aria-label={`Open source · ${scope.id}`}
+      >
+        Open source <span aria-hidden="true">→</span>
+      </button>
     </article>
   );
 }
@@ -222,6 +222,7 @@ export default function WorldResponse({
                     worldId: e.worldId,
                     revision: e.revision,
                     timeline: e.timeline,
+                    at: message.scope.at ?? "",
                     id: e.record.id,
                   })
                 }
@@ -272,7 +273,9 @@ export default function WorldResponse({
           })}
         </div>
       </details>
-      {result.workflow === "consistency_check" && <Findings result={result} />}
+      {result.workflow === "consistency_check" && (
+        <Findings result={result} at={message.scope.at} onInspect={onInspect} />
+      )}
       {message.refinement && (
         <details>
           <summary>Compare with the draft you refined</summary>
@@ -309,19 +312,21 @@ export default function WorldResponse({
             ? receipt?.local
               ? "Saved on this device · check device sync status. Canon is unchanged."
               : "Draft saved. Open Drafts & Proposals to submit for human review."
-            : "Turn saved as private session state. Canon is unchanged."}
+            : receipt?.local
+              ? "Turn saved on this device · check device sync status. Canon is unchanged."
+              : "Turn saved as private session state. Canon is unchanged."}
         </p>
       )}
-      {saved === "proposal" && receipt?.id && onReviewProposal && (
-        <button onClick={() => onReviewProposal(receipt.id)}>
-          Continue to proposal review
-        </button>
-      )}
-      {(proposal || story || narrative) && (
-        <fieldset
-          disabled={busy || archived || !!saved}
-          className="wb-response-actions"
-        >
+      {saved === "proposal" &&
+        !receipt?.local &&
+        receipt?.id &&
+        onReviewProposal && (
+          <button onClick={() => onReviewProposal(receipt.id)}>
+            Continue to proposal review
+          </button>
+        )}
+      {!saved && (proposal || story || narrative) && (
+        <fieldset disabled={busy || archived} className="wb-response-actions">
           <legend>Next steps</legend>
           {proposal && canEdit && (
             <>

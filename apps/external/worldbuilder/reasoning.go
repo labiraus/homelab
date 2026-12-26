@@ -47,6 +47,7 @@ type ReasonResult struct {
 type Reasoner func(context.Context, ReasonRequest) (ReasonResult, error)
 
 type ReasonInput struct {
+	References       []string          `json:"references,omitempty"`
 	InferenceProfile *InferenceProfile `json:"-"` // Server-owned pin; never accepted from browsers/tools.
 	At               *ExactTick        `json:"at,omitempty"`
 	ChangeID         string            `json:"changeId,omitempty"`
@@ -94,7 +95,10 @@ func (sc *scope) generate(ctx context.Context, b ReasonInput, fn Reasoner, budge
 	var deterministic *DeterministicCheck
 	var provisional Snapshot
 	var story *StoryContext
-	var requiredRefs []string
+	if len(b.References) > 16 {
+		return nil, bad("at most 16 reference IDs are allowed")
+	}
+	requiredRefs := append([]string(nil), b.References...)
 	if b.Workflow == "story_turn" {
 		s, err := sc.session(ctx, b.SessionID)
 		if err != nil {
@@ -113,7 +117,7 @@ func (sc *scope) generate(ctx context.Context, b ReasonInput, fn Reasoner, budge
 		}
 		story = &context
 		if s.Definition != nil {
-			requiredRefs = s.Definition.Participants
+			requiredRefs = append(requiredRefs, s.Definition.Participants...)
 		}
 	}
 	snapshot, err := sc.snapshot(ctx, b.Revision)
@@ -147,6 +151,12 @@ func (sc *scope) generate(ctx context.Context, b ReasonInput, fn Reasoner, budge
 	}
 	if snapshot[b.Timeline].Kind != "timeline" {
 		return nil, bad("unknown timeline")
+	}
+	for _, id := range b.References {
+		record, ok := snapshot[id]
+		if !ok || !Visible(record, b.Timeline, (*int64)(b.At)) {
+			return nil, bad("a referenced record is unavailable at this revision, timeline or time")
+		}
 	}
 	evidenceSnapshot := snapshot
 	if b.At != nil {
@@ -221,6 +231,12 @@ func (sc *scope) generate(ctx context.Context, b ReasonInput, fn Reasoner, budge
 			}
 		}
 	}()
+	// All evidence below is derived from this immutable snapshot. Claims and
+	// metering are already durable in independent transactions. Do not hold a
+	// world or administrator lock while waiting for a remote provider.
+	if err := sc.tx.Rollback(ctx); err != nil {
+		return nil, err
+	}
 	if semantic {
 		lexical, e := sc.lexicalCandidates(ctx, evidenceSnapshot, b.Revision, b.Timeline, b.Question, nil)
 		if e != nil {
@@ -339,6 +355,36 @@ func (sc *scope) generate(ctx context.Context, b ReasonInput, fn Reasoner, budge
 		provenance.AccountingStatus, provenance.EstimatedMicros, provenance.ReservedMicros = p.AccountingStatus, p.EstimatedMicros, p.ReservedMicros
 	}
 	result.Provenance = provenance
+	// Reauthorize under the same lock as audit, message and job completion.
+	fresh, err := sc.store.lockWorld(ctx, sc.world.ID, sc.actor)
+	if err != nil {
+		return nil, err
+	}
+	*sc = *fresh
+	if sc.world.Archived {
+		return nil, conflict("world archived during generation")
+	}
+	if b.Workflow == "canon_proposal" && sc.world.Revision != b.Revision {
+		return nil, conflict("canon changed during proposal generation")
+	}
+	if story != nil {
+		current, err := sc.session(ctx, b.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if current.Version != story.Version || current.PinnedRevision != b.Revision || current.Timeline != b.Timeline {
+			return nil, conflict("story changed during generation")
+		}
+	}
+	if review != nil {
+		current, err := sc.change(ctx, b.ChangeID)
+		if err != nil {
+			return nil, err
+		}
+		if err := sc.validateChange(ctx, current); err != nil {
+			return nil, err
+		}
+	}
 	// Output remains a candidate. UI explicitly creates a draft or persists a provisional turn.
 	err = sc.audit(ctx, "ai."+b.Workflow, b.SessionID, map[string]any{"revision": b.Revision, "timeline": b.Timeline, "model": result.Model, "usage": result.Usage, "citations": result.Citations, "evidenceScope": evidenceScope, "provenance": provenance, "findings": result.Findings, "deterministic": deterministic})
 	return result, err

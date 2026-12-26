@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -64,8 +67,8 @@ func Init(ctx context.Context, config map[string]PostgresConfig) error {
 
 func ParsePostgresConfig(config map[string]string) (map[string]PostgresConfig, error) {
 	postgres := make(map[string]PostgresConfig, len(config))
-	var postgresConfigValue PostgresConfig
 	for k, v := range config {
+		var postgresConfigValue PostgresConfig
 		err := yaml.Unmarshal([]byte(v), &postgresConfigValue)
 		if err != nil {
 			return nil, fmt.Errorf("could not unmarshal build config %v: %v", k, err)
@@ -86,17 +89,19 @@ func GetPool(name string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
+func connectionURL(config PostgresConfig) string {
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(config.User, config.Password),
+		Host:     net.JoinHostPort(strings.Trim(config.Host, "[]"), defaultString(config.Port, "5432")),
+		Path:     "/" + config.Database,
+		RawQuery: url.Values{"sslmode": {defaultString(config.SSLMode, "disable")}}.Encode(),
+	}
+	return u.String()
+}
+
 func initPool(ctx context.Context, name string, config PostgresConfig) (*pgxpool.Pool, error) {
-	connString := fmt.Sprintf(
-		"postgres://%s:%s@%s:%s/%s?sslmode=%s",
-		config.User,
-		config.Password,
-		config.Host,
-		defaultString(config.Port, "5432"),
-		config.Database,
-		defaultString(config.SSLMode, "disable"),
-	)
-	poolConfig, err := pgxpool.ParseConfig(connString)
+	poolConfig, err := pgxpool.ParseConfig(connectionURL(config))
 	if err != nil {
 		return nil, fmt.Errorf("could not parse postgres config %s: %v", name, err)
 	}

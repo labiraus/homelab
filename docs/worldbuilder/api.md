@@ -177,11 +177,13 @@ The delegation body is capped at 1 MiB, proxy response at 2 MiB, proxy timeout a
 
 ## Durable inference allowances and provenance
 
-Current binaries require schema 10. `WORLDBUILDER_AI_MODE=proxy` requires a configured `WORLDBUILDER_AI_PROFILE` and `WORLDBUILDER_AI_PROFILE_REVISION`, zero daily request/monetary allocations, USD and one or two concurrent requests. The default activation profile is `local-default`. Local attempts have explicit zero cost and no daily quota. The independent inference proxy centrally enforces the shared $100 UTC-month cloud ceiling across applications, with no automatic paid fallback. Configuration, credentials and rollout are documented in [inference operations](../inference.md).
+Current binaries require schema 10. `WORLDBUILDER_AI_ACCOUNTING=proxy` requires a configured `WORLDBUILDER_AI_PROFILE` and `WORLDBUILDER_AI_PROFILE_REVISION`, zero daily request/monetary allocations, USD and one or two concurrent requests. The default activation profile is `local-default`. Local attempts have explicit zero cost and no daily quota. The independent inference proxy centrally enforces the shared $100 UTC-month cloud ceiling across applications, with no automatic paid fallback. Configuration, credentials and rollout are documented in [inference operations](../inference.md).
+
+Reasoning accepts up to 16 published record IDs in `references`. Every ID must be visible at the requested revision, timeline and exact time. Required evidence must fit the context budget. The API releases the world lock before calling the model. Completion reacquires it and rechecks membership, archive state, proposal revision and private story ownership/version as applicable.
 
 A separate database pool retains `worldbuilder.inference_attempt` outside canon transaction rollback. Authorization, request hashes, per-actor concurrency and no-replay behavior remain. Attempts use a 90-second lease and immutable profile pins; completion uses an independent bounded context. A failed completion remains uncertain and must not automatically dispatch again. Durable generation and conversation messages pin their profile when created; changing deployment configuration cannot switch their queued provider. Old rows are explicitly marked `legacy`, and mode mismatch refuses execution.
 
-`WORLDBUILDER_AI_MODE=legacy` retains the older positive per-attempt allocation and daily request/currency caps for controlled compatibility. Existing amounts/currencies remain historical; migration 010 does not reprice them. Runtime cannot rewrite identities, pins, allocations or creation timestamps, or delete attempts.
+`WORLDBUILDER_AI_ACCOUNTING=legacy` retains the older positive per-attempt allocation and daily request/currency caps for controlled compatibility. Existing amounts/currencies remain historical; migration 010 does not reprice them. Runtime cannot rewrite identities, pins, allocations or creation timestamps, or delete attempts.
 
 Responses retain trusted application `provenance` and add `inference` with proxy request ID, profile/revision, provider, actual configured model and accounting status (`local`, `estimated`, `uncertain`; `not_requested` when no model was needed). Estimated cloud amounts and held reservations are integer USD micros. The UI distinguishes these from historical allowances. No claim of actual AWS invoice settlement is made. Missing accounting/usage retains conservative reservations at the proxy; local operation remains independent of cloud budget availability. Processor and external independently preserve semantic, citation and canon-authority validation.
 
@@ -238,11 +240,18 @@ All routes below are under `/api/worlds`, authenticated at external Go. World
 members may read shared content; only the attributed requesting human can start a
 saved message's inference. Existing CSRF/origin and request-size checks apply.
 
+Check the world’s `conversationText` and `reasonReferences` capabilities before
+sending authored text/intent and structured reference IDs respectively. Omit
+unsupported fields with older servers. For shared requests, `text` must equal
+`question` or its final `\nCurrent request:\n` section. The complete question,
+including prior requests and context, still has a 4,000-byte limit. Old messages
+without authored text display their original question.
+
 | Route | Contract |
 | --- | --- |
 | `GET /:world/established-accounts?revision=&timeline=` | Exact-snapshot records, successor map and ledger publication origins. Generic canon/record/MCP reads also support the new kind. |
 | `GET/POST /:world/conversations` | Paginated shared threads; create with stable UUID, title, revision, timeline and optional exact `at`. Pins are immutable. |
-| `GET/POST /:world/conversations/:id/messages` | Ordered, attributed messages; POST `{id,request}` is idempotent and cannot contain private session context. |
+| `GET/POST /:world/conversations/:id/messages` | Ordered, attributed messages; POST `{id,request}` is idempotent including optional `request.text` (authored wording) and `request.intent` (matching the workflow) and cannot contain private session context. |
 | `POST /:world/conversations/:id/messages/:message/generate` | SSE progress, then a validated final result. Completed retries return the result without inference. Running/failed/uncertain requests never auto-repeat. GET messages recovers saved results. |
 | `POST /:world/sessions` | `mode: canon_eligible` (default) or `sandbox`, part of immutable creation identity. |
 | `POST /:world/sessions/:id/turns` | Optional `scene: {location, inventory:[{entityId,quantity}]}` saved atomically with the version-checked turn and exact retry receipt. |

@@ -77,8 +77,11 @@ func TestLargeWorldReasoningUsesSelectedCanonicalEvidence(t *testing.T) {
 		if r.ContextScope != "selected_records" || len(r.Evidence) > 100 || r.Revision != 3 {
 			t.Fatalf("invalid selected context: %+v", r)
 		}
-		found := false
+		found, referenced := false, false
 		for _, e := range r.Evidence {
+			if e.Record.ID == "background-119" {
+				referenced = true
+			}
 			if e.Record.ID == "hero" {
 				found = true
 			}
@@ -86,12 +89,18 @@ func TestLargeWorldReasoningUsesSelectedCanonicalEvidence(t *testing.T) {
 				t.Fatal("unscoped evidence")
 			}
 		}
+		if !referenced {
+			t.Fatal("explicit reference omitted from selected context")
+		}
 		if !found {
 			t.Fatal("relevant hero absent")
 		}
 		return ReasonResult{Answer: "Hero exists", Citations: []string{w + ":3:main:hero"}, EvidenceScope: EvidenceScope{Coverage: "forged_complete"}}, nil
 	}}, func(r *http.Request) (string, bool) { a := r.Header.Get("Test-Actor"); return a, a != "" })
-	raw := h.call("reader@example.test", "POST", "/"+w+"/reason", map[string]any{"workflow": "canon_query", "question": "Hero", "timeline": "main", "revision": 3}, 200)
+	raw := h.call("reader@example.test", "POST", "/"+w+"/reason", map[string]any{"workflow": "canon_query", "question": "Hero", "timeline": "main", "revision": 3, "references": []string{"background-119"}}, 200)
+	for _, refs := range [][]string{{"missing"}, {"age"}, make([]string, 17)} {
+		h.call("reader@example.test", "POST", "/"+w+"/reason", map[string]any{"workflow": "canon_query", "question": "Hero", "timeline": "main", "revision": 3, "at": 0, "references": refs}, 422)
+	}
 	var result ReasonResult
 	if err := json.Unmarshal(raw, &result); err != nil || result.EvidenceScope.Coverage != "selected_records" || result.BaseRevision != 3 {
 		t.Fatalf("untrusted scope accepted: %s %v", raw, err)

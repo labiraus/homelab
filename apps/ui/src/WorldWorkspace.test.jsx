@@ -147,15 +147,19 @@ describe("AI workspace", () => {
     expect(screen.getByLabelText("Recent conversations")).not.toHaveValue(
       saved.id,
     );
-    expect(
-      screen.getByText(/Shared world conversation · revision 2 · fork/),
-    ).toBeVisible();
+    const audience = screen
+      .getByLabelText("Intent")
+      .closest("form")
+      .querySelector(".wb-audience");
+    expect(audience).toHaveTextContent(
+      "Shared world conversation · revision 2 · fork",
+    );
     fireEvent.change(screen.getByLabelText("Recent conversations"), {
       target: { value: saved.id },
     });
-    expect(
-      screen.getByText(/Shared world conversation · revision 7 · main/),
-    ).toBeVisible();
+    expect(audience).toHaveTextContent(
+      "Shared world conversation · revision 7 · main",
+    );
     expect(api.mock.calls.filter(([, body]) => body)).toHaveLength(0);
   });
   it("keeps a historical source pin for follow-ups until the user changes context", async () => {
@@ -534,8 +538,9 @@ describe("candidate safeguards", () => {
       target: { value: original },
     });
     expect(
-      screen.getByRole("button", { name: "Save AI candidate as draft" }),
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: "Save AI candidate as draft" }),
+    ).toBeNull();
+    expect(screen.getByText(/Draft saved. Open Drafts/)).toBeVisible();
     expect(props.onPropose).toHaveBeenCalledTimes(1);
   });
   it("saves edits as a draft at the generated revision and reuses the request ID after uncertainty", async () => {

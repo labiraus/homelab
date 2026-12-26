@@ -152,29 +152,6 @@ export default function WorldStoryScene({
           reconciliation.
         </p>
       )}
-      <section aria-label="Location and inventory">
-        <h3>Location and inventory</h3>
-        <p>
-          Location:{" "}
-          {session.scene?.location
-            ? cast.find((item) => item.id === session.scene.location)?.record
-                ?.label || session.scene.location
-            : "Not set"}
-        </p>
-        {(session.scene?.inventory || []).length ? (
-          <ul>
-            {session.scene.inventory.map((item) => (
-              <li key={item.entityId}>
-                {cast.find((row) => row.id === item.entityId)?.record?.label ||
-                  item.entityId}{" "}
-                × {item.quantity}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No inventory recorded.</p>
-        )}
-      </section>
       <article aria-label="Saved scene">
         <h3>Turn {session.version}</h3>
         {latest ? (
@@ -201,6 +178,29 @@ export default function WorldStoryScene({
           </button>
         ))}
       </div>
+      <details>
+        <summary>Location and inventory</summary>
+        <p>
+          Location:{" "}
+          {session.scene?.location
+            ? cast.find((item) => item.id === session.scene.location)?.record
+                ?.label || session.scene.location
+            : "Not set"}
+        </p>
+        {(session.scene?.inventory || []).length ? (
+          <ul>
+            {session.scene.inventory.map((item) => (
+              <li key={item.entityId}>
+                {cast.find((row) => row.id === item.entityId)?.record?.label ||
+                  item.entityId}{" "}
+                × {item.quantity}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No inventory recorded.</p>
+        )}
+      </details>
       {candidate && (
         <WorldResponse
           key={candidate.id}

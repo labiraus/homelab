@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export function Findings({ result }) {
+export function Findings({ result, at, onInspect }) {
   if (!result) return null;
   return (
     <section aria-label="Consistency findings">
@@ -30,6 +30,24 @@ export function Findings({ result }) {
           <ul>
             {finding.citations.map((id) => {
               const [world, revision, timeline, record] = id.split(":");
+              if (onInspect)
+                return (
+                  <li key={id}>
+                    <button
+                      onClick={() =>
+                        onInspect({
+                          worldId: world,
+                          revision: Number(revision),
+                          timeline,
+                          id: record,
+                          at: at ?? "",
+                        })
+                      }
+                    >
+                      Inspect {record} · revision {revision}
+                    </button>
+                  </li>
+                );
               const url = `${import.meta.env.VITE_API_BASE_URL ?? ""}/api/worlds/${encodeURIComponent(world)}/records/${encodeURIComponent(record)}?revision=${encodeURIComponent(revision)}&timeline=${encodeURIComponent(timeline)}`;
               return (
                 <li key={id}>
@@ -51,6 +69,7 @@ export default function ProposalFindings({
   change,
   timeline,
   archived,
+  onInspect,
 }) {
   const [result, setResult] = useState(null),
     [busy, setBusy] = useState(false),
@@ -88,7 +107,7 @@ export default function ProposalFindings({
       {result && (
         <>
           <p>{result.answer}</p>
-          <Findings result={result} />
+          <Findings result={result} onInspect={onInspect} />
         </>
       )}
     </section>

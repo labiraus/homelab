@@ -13,6 +13,7 @@ Examples:
   ENV=lab bin/tf plan kubernetes node1
   ENV=lab bin/tf apply kubernetes node1 --no-refresh
   ENV=lab bin/tf apply kubernetes node2 -- -auto-approve
+  ENV=lab bin/tf destroy kubernetes node1 -- -auto-approve
   ENV=lab bin/tf unlock kubernetes node1
   ENV=lab bin/tf import kubernetes node2 -- <address> <id>
   ENV=lab bin/tf state-rm kubernetes node2 -- <address> [address ...]
@@ -76,6 +77,25 @@ else
     overlay_layers+=("$1")
     shift
   done
+fi
+
+# Destruction requires an explicit decision even when invoked via Make.
+destructive=false
+approved=false
+if [[ "$action" == destroy ]]; then destructive=true; fi
+for flag in "${extra_tf_args[@]}"; do
+  # Terraform accepts both flag prefixes and Go boolean spellings.
+  if [[ "$flag" =~ ^--?destroy(=(1|t|T|true|True|TRUE))?$ ]]; then
+    destructive=true
+  elif [[ "$flag" =~ ^--?auto-approve(=(1|t|T|true|True|TRUE))?$ ]]; then
+    approved=true
+  elif [[ "$flag" =~ ^--?auto-approve= ]]; then
+    approved=false
+  fi
+done
+if [[ "$destructive" == true && "$action" != plan && "$approved" != true ]]; then
+  echo "Review a destroy plan first. To confirm destruction, pass -- -auto-approve." >&2
+  exit 1
 fi
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -175,11 +195,21 @@ mkdir -p "${TF_PLUGIN_CACHE_DIR}"
 export TF_DATA_DIR="${repo_root}/.tfdata/${env_name}/${component}/${workspace}"
 mkdir -p "${TF_DATA_DIR}"
 
+# TF_DATA_DIR is workspace-specific. The generated backend and provider
+# lockfile are shared by all runs in this component, including unlock.
+exec 9>"${repo_root}/.tfdata/${component}.lock"
+if ! flock -n 9; then
+  echo "Cannot acquire component lock for ${component}. Check flock and active bin/tf runs." >&2
+  exit 1
+fi
+
 cloud_tf="${component_dir}/cloud.auto.tf"
 cleanup() {
   rm -f "${cloud_tf}"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 {
   cat <<EOF
@@ -244,7 +274,7 @@ if [[ "${action}" == "unlock" ]]; then
   exit 0
 fi
 
-if ! terraform_init_output="$(terraform init -upgrade 2>&1)"; then
+if ! terraform_init_output="$(terraform init -upgrade="${TF_UPGRADE:-false}" 2>&1)"; then
   printf '%s\n' "${terraform_init_output}" >&2
   if grep -q "Unreadable module directory" <<< "${terraform_init_output}" && \
      grep -q "../../modules" <<< "${terraform_init_output}"; then
@@ -288,7 +318,7 @@ if [[ "${action}" == "state-list" ]]; then
 fi
 
 terraform_cmd=(terraform "${action}" -input=false -lock-timeout=5m)
-if [[ "${action}" == "apply" || "${action}" == "destroy" ]]; then
+if [[ "${action}" == "apply" && "$destructive" != true ]]; then
   terraform_cmd+=("-auto-approve")
 fi
 if [[ "${disable_refresh}" == "true" ]]; then
