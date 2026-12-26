@@ -22,6 +22,7 @@ type Store struct {
 	JobsEnabled bool
 }
 type scope struct {
+	store       *Store
 	tx          pgx.Tx
 	world       World
 	actor       string
@@ -34,6 +35,20 @@ type scope struct {
 }
 
 func (s *Store) inWorld(ctx context.Context, world, actor string, fn func(*scope) (any, error)) (any, error) {
+	sc, err := s.lockWorld(ctx, world, actor)
+	if err != nil {
+		return nil, err
+	}
+	// Generation can replace the preparation transaction with a fresh one.
+	defer func() { _ = sc.tx.Rollback(ctx) }()
+	result, err := fn(sc)
+	if err != nil {
+		return nil, err
+	}
+	return result, sc.tx.Commit(ctx)
+}
+
+func (s *Store) lockWorld(ctx context.Context, world, actor string) (*scope, error) {
 	if _, err := uuid.Parse(world); err != nil {
 		return nil, missing
 	}
@@ -41,8 +56,13 @@ func (s *Store) inWorld(ctx context.Context, world, actor string, fn func(*scope
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
-	sc := &scope{tx: tx, actor: actor, discover: s.Discover, vector: s.Vector, budget: s.Budget, jobsEnabled: s.JobsEnabled}
+	locked := false
+	defer func() {
+		if !locked {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+	sc := &scope{store: s, tx: tx, actor: actor, discover: s.Discover, vector: s.Vector, budget: s.Budget, jobsEnabled: s.JobsEnabled}
 	// Serialise membership, publication and session changes within each world.
 	err = tx.QueryRow(ctx, `SELECT id::text,name,revision,default_timeline,archived,admin_version,publication_policy,policy_version FROM worldbuilder.world WHERE id=$1 FOR UPDATE`, world).Scan(&sc.world.ID, &sc.world.Name, &sc.world.Revision, &sc.world.DefaultTimeline, &sc.world.Archived, &sc.world.AdminVersion, &sc.world.Policy, &sc.world.PolicyVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -71,11 +91,8 @@ func (s *Store) inWorld(ctx context.Context, world, actor string, fn func(*scope
 	sc.world.Superuser = sc.superuser
 	sc.world.SemanticSearch = s.Vector != nil && s.Budget != nil
 	sc.world.Capabilities = map[string]bool{"establishedAccounts": true, "conversations": true, "guides": true, "sandbox": true, "offlineDrafts": true, "suggest": true, "author": sc.can("author"), "administer": sc.can("author"), "configurePublication": sc.superuser}
-	result, err := fn(sc)
-	if err != nil {
-		return nil, err
-	}
-	return result, tx.Commit(ctx)
+	locked = true
+	return sc, nil
 }
 func (s *Store) Worlds(ctx context.Context, actor string, limit, offset int64) ([]World, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT w.id::text,w.name,w.revision,COALESCE(m.role,'author'),w.default_timeline,w.archived,w.admin_version,w.publication_policy,w.policy_version,EXISTS(SELECT FROM worldbuilder.superuser WHERE principal=$1) FROM worldbuilder.world w LEFT JOIN worldbuilder.member m ON m.world_id=w.id AND m.principal=$1 WHERE (m.principal=$1 OR EXISTS(SELECT FROM worldbuilder.superuser WHERE principal=$1)) ORDER BY w.id LIMIT $2 OFFSET $3`, actor, limit, offset)

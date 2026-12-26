@@ -285,7 +285,7 @@ func (s *Store) RunGeneration(ctx context.Context, ref GenerationRef, validator 
 			g.Status = "succeeded"
 		}
 		raw, _ := json.Marshal(g.Results)
-		tag, e := sc.tx.Exec(ctx, `UPDATE worldbuilder.generation_job SET results=$3,step=$4,status=$5,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE world_id=$1 AND id=$2 AND status='running' AND lease_token=$6`, ref.WorldID, ref.JobID, raw, g.Step, g.Status, g.LeaseToken)
+		tag, e := sc.tx.Exec(ctx, `UPDATE worldbuilder.generation_job SET results=$3,step=$4,status=$5,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE world_id=$1 AND id=$2 AND status='running' AND lease_token=$6 AND lease_until > clock_timestamp()`, ref.WorldID, ref.JobID, raw, g.Step, g.Status, g.LeaseToken)
 		if e != nil {
 			return nil, e
 		}

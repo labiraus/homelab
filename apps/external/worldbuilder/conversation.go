@@ -22,13 +22,22 @@ type Conversation struct {
 	Revision int64      `json:"revision"`
 	Timeline string     `json:"timeline"`
 }
+
+// Text is the writer's own wording. Question also includes bounded context
+// for inference. The whole request participates in the existing retry check.
+type ConversationRequest struct {
+	ReasonInput
+	Text   string `json:"text,omitempty"`
+	Intent string `json:"intent,omitempty"`
+}
+
 type ConversationMessage struct {
-	ID       string        `json:"id"`
-	Actor    string        `json:"actor"`
-	Sequence int64         `json:"sequence"`
-	Request  ReasonInput   `json:"request"`
-	Result   *ReasonResult `json:"result,omitempty"`
-	Status   string        `json:"status"`
+	ID       string              `json:"id"`
+	Actor    string              `json:"actor"`
+	Sequence int64               `json:"sequence"`
+	Request  ConversationRequest `json:"request"`
+	Result   *ReasonResult       `json:"result,omitempty"`
+	Status   string              `json:"status"`
 }
 
 func (sc *scope) conversations(w http.ResponseWriter, r *http.Request, path []string, limit, offset int64) (any, error) {
@@ -93,14 +102,23 @@ func (sc *scope) conversations(w http.ResponseWriter, r *http.Request, path []st
 		}
 		if r.Method == "POST" {
 			var b struct {
-				ID      string      `json:"id"`
-				Request ReasonInput `json:"request"`
+				ID      string              `json:"id"`
+				Request ConversationRequest `json:"request"`
 			}
 			if err := decode(w, r, &b); err != nil {
 				return nil, err
 			}
 			if _, err := uuid.Parse(b.ID); err != nil || len(b.Request.Question) == 0 || len(b.Request.Question) > 4000 {
 				return nil, bad("message requires UUID and text (max 4000 bytes)")
+			}
+			if b.Request.Text != "" && b.Request.Text != b.Request.Question && !strings.HasSuffix(b.Request.Question, "\nCurrent request:\n"+b.Request.Text) {
+				return nil, bad("message text must match the current request")
+			}
+			if b.Request.Intent != "" {
+				workflows := map[string]string{"ask": "canon_query", "create": "canon_proposal", "change": "canon_proposal", "check": "consistency_check", "narrative": "narrative_generate"}
+				if workflows[b.Request.Intent] != b.Request.Workflow {
+					return nil, bad("message intent must match workflow")
+				}
 			}
 			if b.Request.SessionID != "" || b.Request.ExpectedVersion != nil || b.Request.Workflow == "story_turn" {
 				return nil, bad("private story context cannot enter a shared conversation")
@@ -214,7 +232,10 @@ func (s *Store) runConversation(w http.ResponseWriter, r *http.Request, actor st
 			return nil, err
 		}
 		raw, _ := json.Marshal(value)
-		_, err = sc.tx.Exec(ctx, `UPDATE worldbuilder.conversation_message SET status='complete',result=$4 WHERE world_id=$1 AND conversation_id=$2 AND id=$3`, parts[0], parts[2], parts[4], raw)
+		tag, err := sc.tx.Exec(ctx, `UPDATE worldbuilder.conversation_message SET status='complete',result=$4 WHERE world_id=$1 AND conversation_id=$2 AND id=$3 AND status='running' AND actor=$5`, parts[0], parts[2], parts[4], raw, actor)
+		if err == nil && tag.RowsAffected() != 1 {
+			return nil, conflict("conversation claim changed")
+		}
 		return value, err
 	})
 	if err != nil {
