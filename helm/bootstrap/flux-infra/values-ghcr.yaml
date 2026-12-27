@@ -1,2 +1,7 @@
 image:
   repository: ghcr.io/labiraus/homelab
+oauth2-proxy:
+  values:
+    pomerium:
+      enabled: true
+      secret: pomerium-runtime
