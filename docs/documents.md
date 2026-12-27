@@ -138,8 +138,10 @@ from raw-byte/hash comparison; empty source files remain empty indexed documents
   creates owned synthetic OpenSearch resources and validates actual processor/Go
   payloads, prediction, coverage and scoped search, then removes its resources.
   `--chunking-only` does not prove model inference or retrieval.
-- `make document-platform-checks` supplies operator diagnostics; inspect whether
-  a command touches the estate before running it.
+- `make document-platform-checks` reads the current Kubernetes context. It lists
+  the serving deployments, CNPG backup resources and recent WAL activity on
+  the current primary. Check the [backup baseline](recovery.md#backup-baseline)
+  before relying on the results.
 - [RAGAS evaluation](../evals/ragas/README.md) uses authenticated external retrieval
   by default. Legacy pgvector comparison is explicit and does not become authority.
   Run the private gold set when chunking, embeddings, ranking or citations change.

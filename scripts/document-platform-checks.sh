@@ -56,9 +56,13 @@ for raw in sys.stdin:
 
 print_section "Homelab Deployments"
 kubectl -n homelab get deploy \
+	homelab-ui \
+	homelab-oauth2-proxy \
+	homelab-external \
+	homelab-mcp \
 	homelab-orchestrator \
 	homelab-processor \
-	homelab-assistant \
+	homelab-embeddings \
 	homelab-vllm
 
 print_section "Homelab Pods"
@@ -69,14 +73,16 @@ kubectl -n homelab get scaledobject || true
 kubectl -n nats get pod,svc || true
 
 print_section "Postgres Backup Baseline"
-kubectl -n data get cluster app-db \
-	-o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}' || true
+kubectl -n data get clusters.postgresql.cnpg.io app-db \
+	-o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
 echo
-kubectl -n data get scheduledbackup || true
-kubectl -n data get backup || true
+kubectl -n data get scheduledbackups.postgresql.cnpg.io
+kubectl -n data get backups.postgresql.cnpg.io
 
-print_section "Recent WAL Archive Errors"
-kubectl -n data logs app-db-1 --tail=200 2>/dev/null | "${LOG_FILTER[@]}" | tail -n 20 | format_wal_errors || true
+print_section "Recent WAL Archive Activity"
+primary="$(kubectl -n data get clusters.postgresql.cnpg.io app-db -o jsonpath='{.status.currentPrimary}')"
+kubectl -n data logs "${primary:?No current app-db primary}" -c postgres --tail=200 |
+	{ "${LOG_FILTER[@]}" || test "$?" -eq 1; } | tail -n 20 | format_wal_errors
 
 print_section "Envoy AI Gateway"
 kubectl -n envoy-gateway-system get svc,pod -l gateway.envoyproxy.io/owning-gateway-name=vllm-ai-gateway || true
