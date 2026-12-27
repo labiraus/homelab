@@ -185,6 +185,14 @@ the relocated workloads. Confirm each guest's actual boot order, on-boot flag,
 SSH access and `qm agent <vmid> ping`. An enabled channel can exist in Proxmox
 even when `qemu-guest-agent` is missing inside Ubuntu.
 
+Before draining a worker, compare each live Deployment's node selector with its
+installed Helm manifest and any post-renderers. A previous manual hostname
+override can strand the UI, API and orchestrator on the GPU worker. If a stale
+override is confirmed, record the Deployment UID and selector. Test both in a
+JSON patch that removes just `kubernetes.io/hostname`. Keep the GPU placement
+for vLLM and all other required constraints. Roll one service at a time and
+verify the ready Service endpoints after each change.
+
 1. Work on one host at a time. Inventory the Pods, disruption budgets, attached
    volumes, replica locations and local data. Preserve monitoring history before
    any eviction that would discard `emptyDir` data. For a planned outage of a
@@ -207,6 +215,14 @@ even when `qemu-guest-agent` is missing inside Ubuntu.
    Check the ready writer endpoint before restoring the proxy replica count.
    Verify SQL, proxy connections and WAL archiving. Require full replica counts
    in read-write mode and current JetStream followers before the next host.
+
+If a hypervisor fails to return, stop further reboots and check the physical
+console. A cleanly hibernated database can resume on another eligible worker
+once you confirm the original claim and volume, completed Pod shutdown, no
+remaining attachment, both healthy copies on available hosts and working CSI.
+Let CNPG schedule the writer. Verify the endpoint and SQL before reopening
+traffic. If shutdown is uncertain, follow the [fencing procedure](#database-pod-stranded-on-an-unavailable-worker).
+Leave GPU jobs pending until the host, guest and device plugin recover.
 
 ## Worker VM recovery
 

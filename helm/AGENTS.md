@@ -53,6 +53,7 @@ Read [development](../docs/development.md) and [operations](../docs/operations.m
 - Start by identifying the owning Flux objects: the `OCIRepository` that fetches the chart and the `HelmRelease` that applies it.
 - If a deployment is stale, check whether the chart was actually published by GitHub Actions before assuming Flux is broken.
 - Check Flux controller scheduling and renewed leader leases after a node outage. A live-only hostname pin can strand the Helm controller on a failed worker; old Ready release conditions do not prove ongoing reconciliation. Follow the diagnosed selector-recovery procedure in `docs/recovery.md`.
+- Before draining a worker, compare live UI, external and orchestrator hostname selectors with installed manifests and post-renderers. Stale overrides can strand all three on the GPU worker. Preserve vLLM's required GPU placement. See [rolling restarts](../docs/recovery.md#rolling-proxmox-restarts).
 - If Flux cannot fetch the chart, inspect the `OCIRepository` first for bad repository URLs, wrong tags or semver filters, or auth failures against `ghcr-creds`.
 - If Flux fetches the chart but the workload does not update, inspect the `HelmRelease` next for values/rendering errors or Kubernetes apply failures.
 - When troubleshooting app deployments, verify that the app workflow published both the image and the chart with the expected matching version.
