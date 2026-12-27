@@ -11,6 +11,43 @@ for signed request scope. Discovery alone does not prove authenticated reads.
 The catalogue in [manifest.go](../apps/mcp/manifest.go) is the source interface;
 [status](status.md) records dated deployment evidence.
 
+## Protocol and discovery
+
+Use authenticated `POST https://mcp.labiraus.com/mcp` for
+[MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28).
+The [official Go SDK](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.1)
+handles Streamable HTTP, dispatch and subscriptions. A client can start with any
+call. Use `server/discover` to check `supportedVersions`, capabilities and the
+build in `_meta["io.modelcontextprotocol/serverInfo"].version`. The public
+`/.well-known/mcp.json` also lists the versions and endpoints.
+
+Send `Content-Type: application/json` and accept both `application/json` and
+`text/event-stream`. Mirror the protocol revision in `MCP-Protocol-Version` and
+the method in `Mcp-Method`. Include `Mcp-Name` for the tool or prompt name
+or the resource URI on a read. Each call carries client information, capabilities
+and the protocol revision in `params._meta`. For example, this request uses
+`Mcp-Method: tools/list` and `MCP-Protocol-Version: 2026-07-28`.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/list",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {"name": "reader", "version": "1"},
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+```
+
+Earlier clients use `initialize` and `notifications/initialized`. The
+[compatibility handler](../apps/mcp/post_api.go) keeps their session IDs,
+one-way acknowledgements and HTTP+SSE fallback. Both paths use the same
+catalogue, input validation and authenticated delegation.
+
 ## Prompt catalogue
 
 Call `prompts/list` to discover arguments, then `prompts/get` with the selected
@@ -58,8 +95,15 @@ The full processor subjects retain the `documents.events.processor.` prefix.
 These compatibility names do not require MinIO as the target provider.
 
 External, orchestrator and processor publish under `documents.events.>` on NATS
-JetStream. Subscribe with `resources/subscribe` to
-`homelab://mcp/documents/notifications/{documentId}` and keep the session's
-`GET /mcp` SSE stream open with `MCP-Session-Id`. Matching events are forwarded as
-`notifications/resources/updated`. Delivery is best-effort: reconnect and read
-inventory/history for durable state; notifications are not the audit ledger.
+JetStream. Use the URI `homelab://mcp/documents/notifications/{documentId}`.
+
+- With 2026-07-28, call `subscriptions/listen` with the URI in the
+  `params.notifications.resourceSubscriptions` array. Check the accepted URIs in
+  `notifications/subscriptions/acknowledged`. Keep the POST response stream
+  open to receive matching updates and close it to stop.
+- Earlier Streamable HTTP clients call `resources/subscribe` and keep the
+  session's `GET /mcp` SSE stream open with `MCP-Session-Id`. Use
+  `resources/unsubscribe` to stop.
+
+Both paths send `notifications/resources/updated`. Delivery is best-effort.
+Reconnect and read inventory or history for durable state.

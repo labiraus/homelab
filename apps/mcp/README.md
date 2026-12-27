@@ -99,9 +99,16 @@ read. [Status](../../docs/status.md) records dated native-login acceptance.
 
 ## Prompt And Notification Surface
 
-The [prompt catalogue and notification semantics](../../docs/mcp.md) are documented centrally. The transport compatibility contract is:
+The [protocol guide](../../docs/mcp.md#protocol-and-discovery) covers discovery,
+headers and an example request. [sdk.go](sdk.go) registers the catalogue on
+`github.com/modelcontextprotocol/go-sdk/mcp`. For `2026-07-28`, use authenticated
+`POST /mcp` with per-call metadata. The SDK handles `server/discover` and
+`subscriptions/listen` without an initialization exchange or session ID.
+Versioned GET and DELETE requests return 405. POST bodies on `/mcp` are limited
+to 48 MiB to accommodate a 32 MiB binary document encoded as base64.
 
-Streamable HTTP supports:
+Earlier Streamable HTTP clients can negotiate `2025-11-25`, `2025-06-18`,
+`2025-03-26` or `2024-11-05`. The following rules apply to those sessions.
 
 - `initialize` advertises `resources.subscribe`
 - successful initialization returns `MCP-Session-Id`
@@ -110,7 +117,6 @@ Streamable HTTP supports:
 - `DELETE /mcp` terminates a session and closes any attached stream
 - UUID-shaped session IDs are restored on demand after pod restarts so native clients with cached stream sessions can recover without manual intervention
 - `MCP-Protocol-Version` is honored when present; clients that omit it use the version negotiated during `initialize`, and supported-version header drift is tolerated for native client compatibility
-- legacy `2024-11-05` negotiation is accepted for Codex/RMCP client compatibility
 - JSON-RPC notifications, `id: null` notification variants, response-only messages, and response-only batches receive `202 Accepted` with an empty body so Streamable HTTP clients do not interpret one-way messages as JSON-RPC responses
 - `GET /mcp` opens the server-to-client SSE stream for that session with an initial SSE comment and only emits real JSON-RPC messages or keepalive comments after that, not synthetic empty `data:` events
 - `resources/subscribe` and `resources/unsubscribe` control subscriptions for `homelab://mcp/documents/notifications/{documentId}`

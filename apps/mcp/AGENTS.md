@@ -4,6 +4,10 @@ Apply the root policy and these directory-specific constraints.
 
 ## MCP Compatibility Rules
 
+- For `2026-07-28`, use the official Go SDK in stateless mode. Exercise a direct call, mirrored HTTP headers, `server/discover` and `subscriptions/listen`. Assert the Go client's negotiated revision and empty session ID because successful connection alone can hide a legacy fallback. Share catalogue and operation handlers across revisions.
+
+## Earlier protocol revisions
+
 - Treat `/mcp` Streamable HTTP as the primary transport, but keep the legacy `/sse` plus `/messages` HTTP+SSE fallback working unless repo guidance explicitly drops 2024-era client support.
 - When changing transport behavior, test at least `initialize`, `notifications/initialized`, `id: null` notification variants, `resources/list`, and one-way response messages.
 - Initialize shared handler metrics once in `TestMain`. Transport tests must also pass alone and in shuffled order.
@@ -11,8 +15,11 @@ Apply the root policy and these directory-specific constraints.
 - For Streamable HTTP, JSON-RPC notifications, response-only messages, and one-way batches should return `202 Accepted` with an empty response body. Do not add JSON-RPC ack bodies for those one-way messages unless a new client compatibility finding is documented in the same change.
 - For Streamable HTTP, `GET /mcp` should open with an SSE comment so proxies release the stream headers, but it must not send a synthetic empty SSE `data:` event. Only send real JSON-RPC messages or keepalive comments on that stream; the legacy `/sse` transport still sends its endpoint event.
 - Preserve the stateless startup fallback for native clients that drop `MCP-Session-Id`: sessionless one-way messages and stateless request methods such as `resources/list` should work, while `resources/subscribe`, `resources/unsubscribe`, `GET /mcp`, and `DELETE /mcp` remain session-bound.
-- Keep supported protocol-version negotiation broad for native clients: currently `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05`.
+- Keep `initialize` negotiation for `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Advertise the stateless revision through discovery.
 - Preserve UUID-shaped session restoration for Streamable HTTP clients; native clients can cache `MCP-Session-Id` values across pod restarts and may not recover cleanly from an immediate `404`.
+
+## Discovery and access on all revisions
+
 - Keep `/.well-known/mcp.json`, OAuth protected-resource metadata, app README, and Helm route values aligned whenever endpoints or advertised transports change.
 - Preserve CI stamping of `pkg/base.BuildVersion` with the immutable MCP image tag. Post-publication checks must observe that exact discovery version; a healthy older release or the default `local` version is not confirmation of the new deployment.
 - Preserve Origin validation and CORS preflight behavior together; browser compatibility should not weaken DNS-rebinding protection.

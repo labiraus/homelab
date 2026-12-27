@@ -708,6 +708,11 @@ func TestMCPOptionsAllowsConfiguredOrigin(t *testing.T) {
 	if recorder.Header().Get("Access-Control-Allow-Origin") != "https://client.example" {
 		t.Fatalf("expected CORS origin header, got %q", recorder.Header().Get("Access-Control-Allow-Origin"))
 	}
+	for _, header := range []string{"MCP-Protocol-Version", "Mcp-Method", "Mcp-Name"} {
+		if !strings.Contains(recorder.Header().Get("Access-Control-Allow-Headers"), header) {
+			t.Errorf("preflight did not allow %s", header)
+		}
+	}
 }
 
 func TestLegacyMCPMessageSendsInitializeResponseOverSSE(t *testing.T) {

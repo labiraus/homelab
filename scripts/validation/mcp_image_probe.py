@@ -81,17 +81,31 @@ def event(stream, expected):
     raise AssertionError("No SSE payload")
 
 
-def exercise(version, legacy):
+def exercise(version, protocol):
+    legacy = protocol == "2024-11-05"
+    stateless = protocol == "2026-07-28"
     headers = {"Authorization": CREDENTIAL, "X-Forwarded-Email": "untrusted@example.invalid"}
     stream = request("/sse", headers=headers) if legacy else None
     path = event(stream, "endpoint") if legacy else "/mcp"
     if legacy:
         assert path.startswith("/messages?sessionId=")
-    protocol = "2024-11-05" if legacy else "2025-11-25"
+    client = {"name": "fixture", "version": "1"}
 
     def call(method, params, number):
+        call_headers = headers.copy()
+        if stateless:
+            call_headers.update({"MCP-Protocol-Version": protocol, "Mcp-Method": method})
+            if method in ("tools/call", "resources/read"):
+                call_headers["Mcp-Name"] = params.get("name") or params["uri"]
+            params["_meta"] = {
+                "io.modelcontextprotocol/protocolVersion": protocol,
+                "io.modelcontextprotocol/clientInfo": client,
+                "io.modelcontextprotocol/clientCapabilities": {},
+            }
         body = {"jsonrpc": "2.0", "id": number, "method": method, "params": params}
-        with request(path, body, headers, expected=202 if legacy else 200) as response:
+        with request(path, body, call_headers, expected=202 if legacy else 200) as response:
+            if stateless:
+                assert response.getheader("MCP-Session-Id") is None
             if not legacy and method == "initialize":
                 headers["MCP-Session-Id"] = response.getheader("MCP-Session-Id")
                 assert headers["MCP-Session-Id"]
@@ -101,11 +115,16 @@ def exercise(version, legacy):
         return result["result"]
 
     try:
-        result = call("initialize", {"protocolVersion": protocol, "capabilities": {},
-                                     "clientInfo": {"name": "fixture", "version": "1"}}, 1)
-        assert result["serverInfo"]["version"] == version and result["protocolVersion"] == protocol
-        with request(path, {"jsonrpc": "2.0", "method": "notifications/initialized"}, headers, 202) as ack:
-            assert ack.read() == b""
+        if stateless:
+            result = call("server/discover", {}, 1)
+            assert result["supportedVersions"][0] == protocol
+            assert result["_meta"]["io.modelcontextprotocol/serverInfo"]["version"] == version
+        else:
+            result = call("initialize", {"protocolVersion": protocol, "capabilities": {},
+                                         "clientInfo": client}, 1)
+            assert result["serverInfo"]["version"] == version and result["protocolVersion"] == protocol
+            with request(path, {"jsonrpc": "2.0", "method": "notifications/initialized"}, headers, 202) as ack:
+                assert ack.read() == b""
         names = {tool["name"] for tool in call("tools/list", {}, 2)["tools"]}
         assert {n for n in names if n.startswith("worldbuilder.")} == {
             "worldbuilder." + n for n in ("worlds", "canon", "search", "record", "propose")}
@@ -119,7 +138,8 @@ def exercise(version, legacy):
                 "objectKey": KEY, "body": {key: value, "contentType": mime}}}, 3 + i * 2)
             contents = call("resources/read", {"uri": URI}, 4 + i * 2)["contents"]
             assert len(contents) == 1 and contents[0][field] == value
-        print("PASS", protocol, "initialize, tools, exact text and binary round trips")
+        print("PASS", protocol, "server/discover" if stateless else "initialize",
+              "tools, exact text and binary round trips")
     finally:
         if stream:
             stream.close()
@@ -129,7 +149,9 @@ def main(version):
     with http.server.ThreadingHTTPServer(("127.0.0.1", 9080), Authority) as authority:
         threading.Thread(target=authority.serve_forever, daemon=True).start()
         with request("/.well-known/mcp.json") as discovery:
-            assert json.load(discovery)["server"]["version"] == version
+            manifest = json.load(discovery)
+            assert manifest["server"]["version"] == version
+            assert manifest["supportedVersions"][0] == "2026-07-28"
         read = {"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": URI}}
         for path in ("/mcp", "/sse", "/message", "/messages"):
             for headers in ({}, {"X-Forwarded-Email": ACCOUNT, "UserID": ACCOUNT},
@@ -137,8 +159,8 @@ def main(version):
                 with request(path, None if path == "/sse" else read, headers, 401) as refused:
                     assert "Bearer" in refused.getheader("WWW-Authenticate", "")
         print("PASS discovery version and native identity refusal on all four routes")
-        exercise(version, False)
-        exercise(version, True)
+        for protocol in ("2026-07-28", "2025-11-25", "2024-11-05"):
+            exercise(version, protocol)
         authority.shutdown()
         print("PASS both MCP transports")
 

@@ -21,9 +21,13 @@ import (
 	"github.com/minio/minio-go/v7"
 )
 
+const serverInstructions = "Use the Labiraus MCP server as the AI-native entrypoint. Tool and resource calls are authorized at the edge and proxied through the external API so browser and MCP access share the same policy surface."
+
 const defaultTimeout = 30 * time.Second
 const defaultAPIBaseURL = "http://homelab-external.homelab.svc.cluster.local"
 
+// Only these versions negotiate sessions via initialize. Modern versions
+// are advertised by the SDK in server/discover and never create a session.
 var supportedProtocolVersions = []string{
 	"2025-11-25",
 	"2025-06-18",
@@ -150,7 +154,7 @@ func handleInitialize(req jsonRPCRequest) (int, *jsonRPCResponse) {
 				"name":    "labiraus",
 				"version": base.BuildVersion,
 			},
-			"instructions": "Use the Labiraus MCP server as the AI-native entrypoint. Tool and resource calls are authorized at the edge and proxied through the external API so browser and MCP access share the same policy surface.",
+			"instructions": serverInstructions,
 		},
 	}
 }
@@ -188,50 +192,31 @@ func handlePromptsGet(ctx context.Context, r *http.Request, req jsonRPCRequest) 
 		}
 	}
 
-	resolution, ok := findPromptOperationByName(params.Name)
-	if !ok {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error: &jsonRPCError{
-				Code:    -32602,
-				Message: "Unknown prompt",
-			},
-		}
+	description, messages, rpcErr := renderPrompt(params.Name, params.Arguments)
+	if rpcErr != nil {
+		return http.StatusOK, &jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Error: rpcErr}
 	}
-
-	argumentNames := promptArgumentNames(resolution.operation.PromptArguments)
-	if err := validatePromptArgumentNames(params.Arguments, argumentNames); err != nil {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error: &jsonRPCError{
-				Code:    -32602,
-				Message: err.Error(),
-			},
-		}
-	}
-
-	arguments := extractArgumentStrings(params.Arguments, argumentNames)
-	if err := validatePromptArguments(resolution.operation.PromptArguments, arguments); err != nil {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error: &jsonRPCError{
-				Code:    -32602,
-				Message: err.Error(),
-			},
-		}
-	}
-
 	return http.StatusOK, &jsonRPCResponse{
-		JSONRPC: "2.0",
-		ID:      req.ID,
-		Result: map[string]any{
-			"description": operationDescription(resolution.capability, resolution.operation),
-			"messages":    renderPromptMessages(resolution.operation.PromptMessages, resolution.operation.PromptArguments, arguments),
-		},
+		JSONRPC: "2.0", ID: req.ID,
+		Result: map[string]any{"description": description, "messages": messages},
 	}
+}
+
+func renderPrompt(name string, args map[string]any) (string, []manifestPromptMessage, *jsonRPCError) {
+	resolution, ok := findPromptOperationByName(name)
+	if !ok {
+		return "", nil, &jsonRPCError{Code: -32602, Message: "Unknown prompt"}
+	}
+	op := resolution.operation
+	names := promptArgumentNames(op.PromptArguments)
+	if err := validatePromptArgumentNames(args, names); err != nil {
+		return "", nil, &jsonRPCError{Code: -32602, Message: err.Error()}
+	}
+	values := extractArgumentStrings(args, names)
+	if err := validatePromptArguments(op.PromptArguments, values); err != nil {
+		return "", nil, &jsonRPCError{Code: -32602, Message: err.Error()}
+	}
+	return operationDescription(resolution.capability, op), renderPromptMessages(op.PromptMessages, op.PromptArguments, values), nil
 }
 
 func handleResourcesList(ctx context.Context, r *http.Request, req jsonRPCRequest) (int, *jsonRPCResponse) {
@@ -306,46 +291,30 @@ func handleResourcesRead(ctx context.Context, r *http.Request, req jsonRPCReques
 		}
 	}
 
-	resolution, ok := findResourceOperationByURI(params.URI)
-	if !ok {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error: &jsonRPCError{
-				Code:    -32602,
-				Message: "Unknown resource URI",
-			},
-		}
-	}
-
-	if resolution.operation.Lifecycle != manifestLifecycleLive || resolution.operation.Binding == nil {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error: &jsonRPCError{
-				Code:    -32004,
-				Message: "Requested resource is planned but not yet implemented",
-				Data:    resolution.operation.ID,
-			},
-		}
-	}
-
-	response, rpcErr := executeResourceOperation(ctx, r, resolution)
+	response, rpcErr := readResource(ctx, r, params.URI)
 	if rpcErr != nil {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error:   rpcErr,
-		}
+		return http.StatusOK, &jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Error: rpcErr}
 	}
-
 	return http.StatusOK, &jsonRPCResponse{
-		JSONRPC: "2.0",
-		ID:      req.ID,
-		Result: map[string]any{
-			"contents": []map[string]any{resourceContentItem(resolution.uri, response)},
-		},
+		JSONRPC: "2.0", ID: req.ID,
+		Result: map[string]any{"contents": []map[string]any{resourceContentItem(params.URI, response)}},
 	}
+}
+
+func readResource(ctx context.Context, r *http.Request, uri string) (operationResponse, *jsonRPCError) {
+	resolution, ok := findResourceOperationByURI(uri)
+	if !ok {
+		return operationResponse{}, &jsonRPCError{Code: -32602, Message: "Unknown resource URI"}
+	}
+	if resolution.operation.Lifecycle != manifestLifecycleLive || resolution.operation.Binding == nil {
+		return operationResponse{}, &jsonRPCError{Code: -32004, Message: "Requested resource is planned but not yet implemented", Data: resolution.operation.ID}
+	}
+	return executeResourceOperation(ctx, r, resolution)
+}
+
+func subscribable(uri string) bool {
+	resolution, ok := findResourceOperationByURI(uri)
+	return ok && resolution.operation.Binding != nil && resolution.operation.Binding.ExecutionMode == manifestExecutionModeNATSSubscription
 }
 
 func handleResourcesSubscribe(r *http.Request, req jsonRPCRequest) (int, *jsonRPCResponse) {
@@ -362,8 +331,7 @@ func handleResourcesSubscribe(r *http.Request, req jsonRPCRequest) (int, *jsonRP
 		}
 	}
 
-	resolution, ok := findResourceOperationByURI(params.URI)
-	if !ok || resolution.operation.Binding == nil || resolution.operation.Binding.ExecutionMode != manifestExecutionModeNATSSubscription {
+	if !subscribable(params.URI) {
 		return http.StatusOK, &jsonRPCResponse{
 			JSONRPC: "2.0",
 			ID:      req.ID,
@@ -439,79 +407,54 @@ func handleToolsCall(ctx context.Context, r *http.Request, req jsonRPCRequest) (
 		}
 	}
 
-	resolution, ok := findToolOperationByName(params.Name)
-	if !ok {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error: &jsonRPCError{
-				Code:    -32602,
-				Message: "Unknown tool",
-			},
-		}
+	output, rpcErr := callTool(ctx, r, params.Name, params.Arguments)
+	if rpcErr != nil {
+		return http.StatusOK, &jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Error: rpcErr}
 	}
-
-	if resolution.operation.Lifecycle != manifestLifecycleLive || resolution.operation.Binding == nil {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error: &jsonRPCError{
-				Code:    -32004,
-				Message: "Requested tool is planned but not yet implemented",
-				Data:    resolution.operation.ID,
-			},
-		}
-	}
-
-	if resolution.operation.Binding.ExecutionMode == worldbuilderMode {
-		// Re-read the original tokens before signing: generic float64 decoding
-		// would round numeric dates in proposals and time filters.
-		decoder := json.NewDecoder(bytes.NewReader(req.Params))
-		decoder.UseNumber()
-		if err := decoder.Decode(&params); err != nil {
-			return http.StatusOK, &jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Error: &jsonRPCError{Code: -32602, Message: "Invalid tools/call params"}}
-		}
-	}
-	inputSchema := toToolInputSchema(resolution.operation)
-	if err := validateToolArguments(params.Arguments, inputSchema); err != nil {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error: &jsonRPCError{
-				Code:    -32602,
-				Message: err.Error(),
-			},
-		}
-	}
-
-	response, upstreamErr := executeToolOperation(ctx, r, resolution, params.Arguments)
 	result := map[string]any{
-		"content": []map[string]any{
-			{
-				"type": "text",
-				"text": response.Body,
-			},
-		},
-		"isError": upstreamErr != nil,
+		"content": []map[string]any{{"type": "text", "text": output.text}},
+		"isError": output.failed,
 	}
-
-	if structured, ok := decodeStructuredContentExact(response.Body, response.ContentType, resolution.operation.Binding.ExecutionMode == worldbuilderMode); ok {
-		result["structuredContent"] = structured
+	if output.structured != nil {
+		result["structuredContent"] = output.structured
 	}
+	return http.StatusOK, &jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: result}
+}
 
-	if upstreamErr != nil {
-		return http.StatusOK, &jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Result:  result,
+type toolOutput struct {
+	text       string
+	structured any
+	failed     bool
+}
+
+// Decode arguments only after resolving the operation. Worldbuilder ticks
+// must reach the signed request and structured result without a float64 hop.
+func callTool(ctx context.Context, r *http.Request, name string, raw json.RawMessage) (toolOutput, *jsonRPCError) {
+	resolution, ok := findToolOperationByName(name)
+	if !ok {
+		return toolOutput{}, &jsonRPCError{Code: -32602, Message: "Unknown tool"}
+	}
+	op := resolution.operation
+	if op.Lifecycle != manifestLifecycleLive || op.Binding == nil {
+		return toolOutput{}, &jsonRPCError{Code: -32004, Message: "Requested tool is planned but not yet implemented", Data: op.ID}
+	}
+	exact := op.Binding.ExecutionMode == worldbuilderMode
+	var args map[string]any
+	if len(raw) > 0 {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		if exact {
+			decoder.UseNumber()
+		}
+		if err := decoder.Decode(&args); err != nil {
+			return toolOutput{}, &jsonRPCError{Code: -32602, Message: "Invalid tools/call params"}
 		}
 	}
-
-	return http.StatusOK, &jsonRPCResponse{
-		JSONRPC: "2.0",
-		ID:      req.ID,
-		Result:  result,
+	if err := validateToolArguments(args, toToolInputSchema(op)); err != nil {
+		return toolOutput{}, &jsonRPCError{Code: -32602, Message: err.Error()}
 	}
+	response, upstreamErr := executeToolOperation(ctx, r, resolution, args)
+	structured, _ := decodeStructuredContentExact(response.Body, response.ContentType, exact)
+	return toolOutput{text: response.Body, structured: structured, failed: upstreamErr != nil}, nil
 }
 
 func manifestForMCPRequest(ctx context.Context, r *http.Request) (manifestDocument, *jsonRPCError) {
@@ -699,7 +642,7 @@ func proxyAPIRequest(ctx context.Context, r *http.Request, method string, path s
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	if authorization := r.Header.Get("Authorization"); authorization != "" {
+	if authorization := r.Header.Get("Authorization"); authorization != "" && nativeOAuthIssuer() == "" {
 		req.Header.Set("Authorization", authorization)
 	}
 

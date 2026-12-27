@@ -57,6 +57,8 @@ func applyCORSHeaders(w http.ResponseWriter, r *http.Request, methods []string) 
 		"Authorization",
 		"Content-Type",
 		"Last-Event-ID",
+		"Mcp-Method",
+		"Mcp-Name",
 		"MCP-Protocol-Version",
 		"MCP-Session-Id",
 	}, ", "))

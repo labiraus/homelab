@@ -46,8 +46,8 @@ type unsubscribeResourceParams struct {
 }
 
 type callToolParams struct {
-	Name      string         `json:"name"`
-	Arguments map[string]any `json:"arguments,omitempty"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
 }
 
 type manifestPrimitiveKind string
@@ -99,6 +99,7 @@ const (
 )
 
 type manifestDocument struct {
+	SupportedVersions []string                   `json:"supportedVersions"`
 	Version           string                     `json:"version"`
 	Server            manifestServer             `json:"server"`
 	Authorization     *manifestAuthorization     `json:"authorization,omitempty"`

@@ -10,11 +10,13 @@ import (
 	"pkg/prometheusutil"
 	"strings"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const mcpPostHandlerName = "POST /mcp"
 
-func mcpPostAPI(w http.ResponseWriter, r *http.Request) {
+func (s *mcpService) post(w http.ResponseWriter, r *http.Request) {
 	var err error
 
 	ctx := r.Context()
@@ -45,8 +47,18 @@ func mcpPostAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	// Modern clients can start with any method, without an initialize handshake.
+	if statelessVersion(protocolVersionFromHeader(r)) {
+		s.handler.ServeHTTP(w, r)
+		return
+	}
+
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMCPBodyBytes))
 	if err != nil {
+		if _, tooLarge := err.(*http.MaxBytesError); tooLarge {
+			http.Error(w, "Request too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		err = fmt.Errorf("body unreadable: %w", err)
 
 		w.Header().Set("Content-Type", "application/json")
@@ -119,6 +131,16 @@ func mcpPostAPI(w http.ResponseWriter, r *http.Request) {
 			},
 		})
 
+		return
+	}
+
+	// A missing or downgraded HTTP header must not turn a modern call
+	// into an unchecked legacy operation.
+	if requiresStatelessProtocol(req) {
+		writeJSONRPC(w, http.StatusBadRequest, &jsonRPCResponse{
+			JSONRPC: "2.0", ID: req.ID,
+			Error: &jsonRPCError{Code: mcp.CodeHeaderMismatch, Message: "Expected a matching MCP-Protocol-Version header for a stateless request"},
+		})
 		return
 	}
 

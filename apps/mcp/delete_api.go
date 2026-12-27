@@ -38,6 +38,11 @@ func mcpDeleteAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if statelessVersion(protocolVersionFromHeader(r)) {
+		w.Header().Set("Allow", http.MethodPost)
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
 	sessionID := sessionIDFromRequest(r)
 	if sessionID == "" {
 		writeJSONRPC(w, http.StatusBadRequest, &jsonRPCResponse{

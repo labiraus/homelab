@@ -9,6 +9,9 @@ import (
 	"pkg/prometheusutil"
 )
 
+// Exercise the same POST handler as the service for compatibility tests.
+var mcpPostAPI = newMCPService().post
+
 func TestMain(m *testing.M) {
 	// The transport handlers record metrics even when called in isolation.
 	base.ServiceName = "mcp_test"

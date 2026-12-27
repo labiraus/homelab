@@ -32,7 +32,8 @@ func main() {
 	mux.HandleFunc(oauthProtectedResourceHandlerName, oauthProtectedResourceAPI)
 	mux.HandleFunc(oauthProtectedResourceForMCPHandlerName, oauthProtectedResourceAPI)
 	mux.HandleFunc(mcpGetHandlerName, mcpGetAPI)
-	mux.HandleFunc(mcpPostHandlerName, mcpPostAPI)
+	service := newMCPService()
+	mux.HandleFunc(mcpPostHandlerName, service.post)
 	mux.HandleFunc(mcpDeleteHandlerName, mcpDeleteAPI)
 	mux.HandleFunc(mcpOptionsHandlerName, mcpOptionsAPI)
 	mux.HandleFunc(legacySSEHandlerName, legacyMCPSSEAPI)
@@ -42,7 +43,7 @@ func main() {
 	mux.HandleFunc(legacyMessagesOptionsHandlerName, legacyMCPOptionsAPI)
 	mux.HandleFunc(legacyMessageOptionsHandlerName, legacyMCPOptionsAPI)
 
-	if err := startDocumentNotifications(ctx); err != nil {
+	if err := startDocumentNotifications(ctx, service); err != nil {
 		slog.ErrorContext(ctx, err.Error())
 		return
 	}

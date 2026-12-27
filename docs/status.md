@@ -28,7 +28,7 @@ a published artifact and a working deployment answer different questions.
 | M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–010 and dedicated roles](../sql/worldbuilder/README.md). Production reached schema 10 in October. | Confirm schema 10 with the dedicated roles and restore the fresh backup in isolation. Inventory any external Cassandra consumers before considering retirement. |
 | M2–3 · Canon and governance | [Typed records](../apps/external/worldbuilder/domain.go), exact fictional time, calendars, reviewed snapshot branches and immutable accounts. [Publication](../apps/external/worldbuilder/store.go) validates and commits the revision, projection, audit and outbox atomically. | Exercise the current Author/Reader and Administrator policy with distinct people. Older operator self-review predates this policy. |
 | M4 · Workspace and editor | Manual editing, history, [draft previews](worldbuilder/api.md#draft-comparison), review and search work without AI. Shared threads retain final answers. [Device storage](worldbuilder/experience.md#device-lifecycle) can retain working versions, graph selections and proposal receipts. | Edits that users have not explicitly kept can disappear on reload. Automatic sync of kept versions and testing on real phones remain open. |
-| M5 · Reasoning, retrieval and MCP | [Five reasoning workflows](../apps/processor/src/worldbuilder.ts), lexical canon reads, [index reconstruction](testing.md#canon-index-fixture) and signed [MCP delegation](worldbuilder/api.md#scoped-mcp-delegation) for reads and drafts. | Verify native consent and scoped calls with the actual client, deployed index recovery and human-scored model quality. Canon semantic ranking and the independent inference proxy are opt-in. |
+| M5 · Reasoning, retrieval and MCP | [Five reasoning workflows](../apps/processor/src/worldbuilder.ts), lexical canon reads, [index reconstruction](testing.md#canon-index-fixture) and signed [MCP delegation](worldbuilder/api.md#scoped-mcp-delegation) for reads and drafts. The [Go SDK](mcp.md#protocol-and-discovery) serves MCP 2026-07-28 alongside the earlier protocols. | Verify native consent and scoped calls with the actual client, deployed index recovery and human-scored model quality. Canon semantic ranking and the independent inference proxy are opt-in. |
 | M6–7 · Stories and outcomes | Private pinned sessions, versioned turns and [durable jobs](worldbuilder/api.md#durable-creative-generations). [Browser tests](../apps/ui/browser/worldbuilder.spec.js) cover resume, reconciliation, two independent approvals, publication and scoped search, plus branch origin. | Repeat with actual users and model output. Verify long-running continuity, privacy and the published outcome in the recovered deployment. |
 | M8 · Recovery and cutover | Restore, mesh, monitoring and [versioned storage migration](storage.md) have disposable tests and selected historical rehearsals. Application and backup defaults retain MinIO. | Production resilience, SeaweedFS cutover and off-host recovery remain open. Source data and rollback paths stay intact. |
 
@@ -86,9 +86,11 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
 4. **Verify authenticated MCP.** The [GHCR overlay](../helm/bootstrap/flux-apps/values-ghcr.yaml)
    pins a release that passed [isolated checks](operations.md#check-an-mcp-release-candidate)
    and public discovery. Keep that pin until another candidate passes. With
-   the actual client, test native consent, `initialize`, tool listing, document reads and scoped
-   draft retries on both transports. Keep approval, publication and private stories
-   inaccessible to MCP.
+   the actual client, test native consent and check the negotiated revision.
+   Exercise `server/discover` and `subscriptions/listen` on 2026-07-28 and
+   `initialize` for earlier clients. Verify tool listing, document reads and
+   scoped draft retries on both transports. Keep approval, publication and
+   private stories inaccessible to MCP.
 5. **Run one deployed story end to end.** Verify [outside-domain sign-in](authentication.md#google-configuration)
    and unregistered refusal. Use distinct Reader, Author and Administrator accounts.
    Start with a Reader suggestion and independent review without AI. Check refusal

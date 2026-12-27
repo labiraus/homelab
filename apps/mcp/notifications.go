@@ -25,7 +25,7 @@ type sessionStreamOptions struct {
 	UseMessageEvent bool
 }
 
-func startDocumentNotifications(ctx context.Context) error {
+func startDocumentNotifications(ctx context.Context, service *mcpService) error {
 	if !natsConfigured() {
 		slog.InfoContext(ctx, "nats config not provided; MCP document notifications will be unavailable")
 		return nil
@@ -51,7 +51,7 @@ func startDocumentNotifications(ctx context.Context) error {
 			slog.ErrorContext(ctx, "failed to decode document lifecycle event", "error", decodeErr)
 			return
 		}
-		sessionRegistry.notifyResourceUpdated(event.DocumentID)
+		service.notifyDocument(ctx, event.DocumentID)
 	})
 	return err
 }

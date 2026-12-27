@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"pkg/base"
 	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const oauthProtectedResourcePath = "/.well-known/oauth-protected-resource"
@@ -560,7 +562,7 @@ var capabilityCatalog = []manifestCapabilitySource{
 						Role: "user",
 						Content: manifestPromptMessagePart{
 							Type: "text",
-							Text: "Describe the live Labiraus subscription flow for `{{documentId}}`. The MCP server exposes `homelab://mcp/documents/notifications/{{documentId}}`, accepts `resources/subscribe` and `resources/unsubscribe`, maintains a Streamable HTTP session with `MCP-Session-Id`, and forwards matching NATS lifecycle updates over `GET /mcp` SSE. The current event sequence is `documents.events.minio.stored`, `documents.events.processor.queued`, `documents.events.processor.started`, `documents.events.processor.completed`, and `documents.events.processor.failed`.",
+							Text: "Describe the live Labiraus subscription flow for `{{documentId}}`. The MCP server exposes `homelab://mcp/documents/notifications/{{documentId}}` and forwards matching NATS lifecycle updates. With protocol 2026-07-28, open `subscriptions/listen` on POST /mcp with the URI in `notifications.resourceSubscriptions` and close the stream to stop. For earlier protocols use `resources/subscribe` and `resources/unsubscribe` with `MCP-Session-Id` and receive events over `GET /mcp` SSE. The current event sequence is `documents.events.minio.stored`, `documents.events.processor.queued`, `documents.events.processor.started`, `documents.events.processor.completed`, and `documents.events.processor.failed`.",
 						},
 					},
 				},
@@ -583,7 +585,11 @@ var capabilityCatalog = []manifestCapabilitySource{
 
 func buildManifest(r *http.Request) manifestDocument {
 	document := newManifestDocument(r)
+	addCatalog(&document)
+	return document
+}
 
+func addCatalog(document *manifestDocument) {
 	for _, capability := range activeCapabilityCatalog() {
 		for _, operation := range capability.Operations {
 			switch operation.Primitive {
@@ -598,8 +604,6 @@ func buildManifest(r *http.Request) manifestDocument {
 			}
 		}
 	}
-
-	return document
 }
 
 func newManifestDocument(r *http.Request) manifestDocument {
@@ -609,7 +613,8 @@ func newManifestDocument(r *http.Request) manifestDocument {
 	}
 
 	return manifestDocument{
-		Version: base.BuildVersion,
+		Version:           base.BuildVersion,
+		SupportedVersions: mcp.SupportedProtocolVersions(),
 		Server: manifestServer{
 			Name:    "labiraus",
 			Version: base.BuildVersion,

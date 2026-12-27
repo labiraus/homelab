@@ -42,7 +42,7 @@ func mcpGetAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/event-stream") {
+	if statelessVersion(protocolVersionFromHeader(r)) || !strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/event-stream") {
 		w.Header().Set("Allow", http.MethodPost)
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return

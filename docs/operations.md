@@ -160,8 +160,10 @@ storage endpoints are used.
 
 Require a successful exit and the final confirmation for both transports.
 The [probe](../scripts/validation/mcp_image_probe.py) checks discovery, refusal
-of anonymous, forged-header and invalid bearer requests, initialization, the
-Worldbuilder tool allowlist, and exact text and binary document round trips.
+of anonymous, forged-header and invalid bearer requests, the Worldbuilder
+tool allowlist and exact text and binary document round trips. Require
+sessionless `server/discover` on 2026-07-28 and `initialize` on both the
+2025-11-25 Streamable HTTP and 2024-11-05 HTTP+SSE paths.
 Keep the source SHA and both OCI digests. The fixture cannot verify signatures,
 the installed mesh, real consent, S3 or production storage. Check those at
 their respective release gates.
