@@ -177,6 +177,37 @@ and rollback gates in [storage](storage.md). Velero file recovery requires compl
 PodVolumeBackup/Restore, real supported local volumes and source data removal;
 production CSI/Longhorn and historical Restic/Kopia compatibility remain separate.
 
+## Rolling Proxmox restarts
+
+Check [guest placement and quorum](infrastructure.md#physical-host-setup-facts).
+Require four votes, healthy storage, a current backup and enough capacity for
+the relocated workloads. Confirm each guest's actual boot order, on-boot flag,
+SSH access and `qm agent <vmid> ping`. An enabled channel can exist in Proxmox
+even when `qemu-guest-agent` is missing inside Ubuntu.
+
+1. Work on one host at a time. Inventory the Pods, disruption budgets, attached
+   volumes, replica locations and local data. Preserve monitoring history before
+   any eviction that would discard `emptyDir` data. For a planned outage of a
+   single-instance CNPG cluster, use [declarative hibernation](https://cloudnative-pg.io/docs/1.30/declarative_hibernation/).
+   Record each PVC identity. Stop the writers and close long-lived connections
+   before shutdown. Pomerium can hold idle PostgreSQL sessions even after the
+   app stops. During an approved outage, record the active proxy Deployment
+   and replica count before pausing it. Verify the hibernation condition, Pod exit
+   and volume detachment. Keep the [writer fencing rule](#database-pod-stranded-on-an-unavailable-worker)
+   for failed shutdowns.
+2. Follow the [Longhorn maintenance procedure](https://longhorn.io/docs/1.13.1/maintenance/maintenance/).
+   Respect eviction denials. Confirm the host has no active storage engines or
+   attachments and each remaining engine has a writable replica elsewhere.
+   Flush [Minecraft](minecraft.md) and stop its service before guest shutdown.
+   Verify each VM has stopped before restarting the hypervisor.
+3. Check new boot IDs and running kernels on host and guests, quorum, network,
+   storage, fresh node leases and guest agents. After uncordoning, wait for
+   Cilium, the CSI driver, Longhorn manager and the original disk to be ready.
+   Resume only the databases paused for this operation on their original PVCs.
+   Check the ready writer endpoint before restoring the proxy replica count.
+   Verify SQL, proxy connections and WAL archiving. Require full replica counts
+   in read-write mode and current JetStream followers before the next host.
+
 ## Worker VM recovery
 
 Use this flow when a Terraform change requires a worker VM to be recreated or materially changed, especially for `bios`, `machine`, disk, memory, or `hostpci` updates.
