@@ -149,6 +149,7 @@ This worker playbook:
 - fetches a fresh `kubeadm join` command from `yggdrasil`
 - checks the fresh token’s exact `kube-public/cluster-info` signature, allowing ten retries three seconds apart before refusing to join
 - joins the node only when `/etc/kubernetes/kubelet.conf` does not already exist
+- excludes single-path IET virtual disks from multipath on verified Longhorn workers with `kubernetes_manual_node_longhorn_iet: true`. Leave it off on hosts with other IET storage. The [mount check](../docs/recovery.md#node-local-cni-and-longhorn-recovery) must pass before reloading multipath.
 - reapplies the repo's per-node labels for all Terraform-managed workers through host vars
 - can enable NVIDIA runtime support on selected Terraform-managed GPU workers such as `helheim`
 - can pin an explicit NVIDIA driver family and matching kernel-module package prefix through host vars; `helheim` uses that path to install `nvidia-driver-580-open` plus both the running-kernel and `-generic` `linux-modules-nvidia-580-open` packages

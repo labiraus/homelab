@@ -78,6 +78,57 @@
     state: present
     update_cache: true
 
+- name: Keep single-path Longhorn targets out of multipath
+  when: kubernetes_manual_node_longhorn_iet | bool
+  block:
+    - name: Check for other IET disks or active device mappings before excluding this model
+      ansible.builtin.shell: |
+        set -eu
+        for disk in /sys/block/sd*; do
+          [ -r "$disk/device/vendor" ] || continue
+          [ "$(xargs < "$disk/device/vendor")" = IET ] || continue
+          [ "$(xargs < "$disk/device/model")" = VIRTUAL-DISK ] || continue
+          path=$(find /dev/disk/by-path/ -name '*iscsi-iqn.2019-10.io.longhorn:pvc-*-lun-*' -lname "*/${disk##*/}" -print -quit)
+          holders=$(ls -A "$disk/holders")
+          if [ -z "$path" ] || [ -n "$holders" ]; then
+            echo "Review $disk and its holders before applying the Longhorn exclusion" >&2
+            exit 1
+          fi
+        done
+      changed_when: false
+      check_mode: false
+
+    - name: Create multipath configuration directory
+      ansible.builtin.file:
+        path: /etc/multipath/conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Exclude the Longhorn iSCSI vendor and model
+      ansible.builtin.copy:
+        src: 90-longhorn.conf
+        dest: /etc/multipath/conf.d/90-longhorn.conf
+        owner: root
+        group: root
+        mode: "0644"
+      register: kubernetes_manual_node_multipath_config
+
+    - name: Check whether the multipath daemon is active
+      ansible.builtin.command: systemctl is-active multipathd.service
+      register: kubernetes_manual_node_multipath_service
+      changed_when: false
+      failed_when: kubernetes_manual_node_multipath_service.rc not in [0, 3, 4]
+      when: kubernetes_manual_node_multipath_config.changed
+
+    - name: Reload the running multipath daemon after a configuration change
+      ansible.builtin.command: multipathd reconfigure
+      when:
+        - kubernetes_manual_node_multipath_config.changed
+        - kubernetes_manual_node_multipath_service.rc | default(3) == 0
+      changed_when: true
+
 - name: Ensure containerd config directory exists
   ansible.builtin.file:
     path: /etc/containerd

@@ -427,6 +427,19 @@ long enough for bounded manager/CSI/engine downloads across active nodes. Only
 new, confirmed empty faulted volumes are candidates for recreation; data-bearing
 volumes require their own recovery. Disk UUID repair is described above.
 
+For a [busy mount after attachment](https://longhorn.io/kb/troubleshooting-volume-with-multipath/),
+match the PVC device major and minor numbers to the iSCSI target in
+`/dev/disk/by-path`. Check `lsblk`, `multipath -ll`, the device holders and
+`dmsetup deps`. Longhorn IET disks can share a serial even across distinct
+volumes. Do not identify a disk from the serial alone. Confirm every IET
+`VIRTUAL-DISK` on the worker belongs to Longhorn before applying the
+[worker exclusion](../ansible/roles/kubernetes_manual_node/files/90-longhorn.conf).
+Verify the effective configuration with `multipath -t`. If an unwanted map
+already exists, confirm its exact backing device, zero open count, no
+holders and no mounts in any namespace before releasing only that unused
+map. Never flush all maps or unmount a live writer. Let kubelet retry and
+verify the workload, Service and replicas.
+
 ### Longhorn and NATS release recovery
 
 Compare the Longhorn `current-longhorn-version` setting, manager image and
@@ -439,6 +452,24 @@ advancing to [1.13](https://longhorn.io/docs/1.13.1/deploy/upgrade/).
 Keep the compatibility check enabled. Treat volume engine upgrades separately
 from manager reconciliation. Never detach unavailable workers' volumes to
 make a release appear healthy.
+
+Check the CSI DaemonSet UID and deletion timestamp as well as the ready
+counts. A deleting DaemonSet can still report three ready instances after
+its only remaining Pod is terminating on an unreachable node. Identify
+[blocking dependents](https://kubernetes.io/docs/concepts/architecture/garbage-collection/#foreground-cascading-deletion)
+by owner UID. Check the driver deployer logs separately from the manager
+upgrade log. A terminating manager from the prior version can stall the
+[manager upgrade](https://github.com/longhorn/longhorn-manager/blob/v1.12.2/upgrade/upgrade.go)
+even after the pre-upgrade Job passes.
+
+Prefer restoring node connectivity. For cleanup of a retiring control-plane
+Pod, establish its exact owner and UID, expired [bound API credential](https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/),
+non-serving endpoints and absence of local replicas and running engines.
+Keep the node unschedulable. Preserve instance managers, writers, claims,
+attachments and finalizers. A Pod deletion does not establish physical
+shutdown. The [writer fencing requirement](#database-pod-stranded-on-an-unavailable-worker)
+still applies. Verify the replacement driver on each available worker,
+then recheck every attachment and engine replica mode.
 
 For [rolling NATS upgrades](https://docs.nats.io/learn/deployment/rolling-upgrades),
 check the three StatefulSet pods, metadata leader and each stream leader's

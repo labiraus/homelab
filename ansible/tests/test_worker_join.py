@@ -13,6 +13,34 @@ ROLE = Path(__file__).resolve().parents[1] / "roles/kubernetes_manual_node"
 
 
 class WorkerJoinTest(unittest.TestCase):
+    def test_longhorn_exclusion_refuses_unknown_disks_and_busy_mappings(self):
+        tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+        block = next(t for t in tasks if t["name"].startswith("Keep single-path Longhorn"))
+        self.assertFalse(yaml.safe_load((ROLE / "defaults/main.yml").read_text())["kubernetes_manual_node_longhorn_iet"])
+        guard = block["block"][0]["ansible.builtin.shell"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            disk = root / "sys/block/sdf"
+            by_path = root / "dev/disk/by-path"
+            by_path.mkdir(parents=True)
+            (disk / "device").mkdir(parents=True)
+            (disk / "holders").mkdir()
+            (disk / "device/vendor").write_text("IET    ")
+            (disk / "device/model").write_text("VIRTUAL-DISK   ")
+            guard = guard.replace("/sys/block/", f"{root}/sys/block/").replace("/dev/disk/", f"{root}/dev/disk/")
+
+            def check(allowed):
+                result = subprocess.run(["/bin/sh", "-c", guard], capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, allowed, result.stderr)
+
+            check(False)
+            (by_path / "ip-test-iscsi-iqn.2019-10.io.longhorn:pvc-demo-lun-1").symlink_to("../../sdf")
+            check(True)
+            (disk / "holders/dm-0").touch()
+            check(False)
+            (disk / "device/vendor").write_text("QEMU")
+            check(True)
+
     def test_discovery(self):
         tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
         start = next(i for i, task in enumerate(tasks)
