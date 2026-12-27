@@ -12,6 +12,7 @@ evidence levels. Record dated outcomes in [status](status.md).
 | UI components / production build | `npm test` / `npm run build` in `apps/ui` |
 | Workspace viewport/focus journeys | `npm run test:workspace` in `apps/ui` |
 | Real service worker and offline behavior | `npm run test:pwa` in `apps/ui` |
+| Pomerium, Chromium and native MCP | `bash scripts/validation/test-pomerium.sh` |
 | Real PostgreSQL/API/browser | `WORLDBUILDER_BROWSER_TEST=1 bash scripts/worldbuilder/test-postgres.sh` |
 | Canon relay/index/semantic reconstruction | `python3 scripts/worldbuilder/test-canon-index.py` (see fixture below) |
 | Kubernetes renders / CRDs | `bash scripts/worldbuilder/test-platform.sh OUTPUT` |
@@ -24,6 +25,23 @@ successful component suite do not establish real API or deployed browser accepta
 Use a prepared Python virtualenv for scripts requiring PyYAML/boto3. The examples
 below use `artifacts` as a fresh temporary output directory; obtain schemas with
 `test-platform.sh` before dependent controller/backup runs.
+
+## Pomerium browser and native OAuth
+
+Install the locked `apps/ui` dependencies and use the prepared PyYAML environment,
+Go, Helm, OpenSSL and Docker. Run `bash scripts/validation/test-pomerium.sh`.
+The fixture renders the parent and child charts, checks policy boundaries and
+configuration refusals, and runs the pinned Pomerium image with PostgreSQL 16,
+a synthetic OIDC provider, real external handlers and Chromium. Containers share
+a network-disabled namespace and loopback only. The test generates its own keys,
+uses distinct Data Broker and application databases, and removes its containers
+and temporary files on exit.
+
+Require successful browser login, identity-header sanitization, cookie checks,
+consent and cancellation, callback delivery, PKCE exchange, refresh, replay
+refusal, revocation and legacy-client refusal. The fixture simulates Gateway and
+mesh routing. Verify actual Istio principals, CNPG TLS, Google and an independent
+native client at [cutover](authentication.md#pomerium-cutover).
 
 ## Browser gates
 

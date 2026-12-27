@@ -3,7 +3,8 @@
 `apps/mcp` is a first-class integration surface. Its tools delegate to existing
 application APIs. Worldbuilder tools cannot approve, publish, administer worlds
 or read another person's private sessions. Native client login is separate from
-browser Google authentication; follow [authentication](authentication.md).
+browser Google authentication. After the [Pomerium switch](authentication.md#pomerium-cutover),
+clear the previous client registration and sign in again. The MCP URL is unchanged.
 
 Use the [service README](../apps/mcp/README.md) for transports, environment settings
 and tool/resource discovery, and the [API delegation contract](worldbuilder/api.md#scoped-mcp-delegation)

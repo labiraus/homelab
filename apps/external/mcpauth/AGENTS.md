@@ -1,6 +1,6 @@
 # Native MCP authorization boundary
 
-- This is the MCP authorization server, not a replacement for Google website login. Browser consent requires the exact OAuth proxy mesh identity, a registered user, same-origin POST and an independent secure CSRF cookie.
+- Keep browser consent behind the exact proxy mesh identity, a registered account, same-origin POST and an independent secure CSRF cookie. In Pomerium mode only the private issuer may mint credentials. Require the one-use approval receipt and matching verified browser session before forwarding an approved grant.
 - Keep S256 PKCE, exact registered redirects (only loopback port substitution), resource binding, single-use codes and explicit per-client consent. Never mint a Google token or accept caller identity headers at token validation.
 - Store credential hashes only. Code exchange is transactional; refresh rotation and revocation acquire the same family lock before row locks. Retain spent refresh tokens until expiry so replay revokes descendants across replicas.
 - Use a dedicated non-owner database role with no canon or auth-user write grants. Apply migrations explicitly and rehearse on an isolated restore. Startup cannot modify schemas.

@@ -166,3 +166,10 @@ env:
   OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"
   OAUTH2_PROXY_PASS_USER_HEADERS: "true"
   OAUTH2_PROXY_PREFER_EMAIL_TO_USER: "true"
+
+# Maintain the existing Service, selector and mesh principal through cutover.
+pomerium:
+  enabled: false
+  secret: ""
+  googleSecret: oauth2-proxy-google
+  image: pomerium/pomerium@sha256:640d7a664424f34827b88309800043fa2cb16c3c5839ced7cb30a55ce2bf01b7 # v0.34.4

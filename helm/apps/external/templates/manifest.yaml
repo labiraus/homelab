@@ -1,4 +1,13 @@
 {{- include "commonapi.worldbuilderSemanticConfig" . }}
+{{- if not (has .Values.nativeOAuth.provider (list "local" "pomerium")) }}
+{{- fail "nativeOAuth.provider must be local or pomerium" }}
+{{- end }}
+{{- if eq .Values.nativeOAuth.provider "pomerium" }}
+{{- if or (not .Values.nativeOAuth.enabled) (ne .Values.nativeOAuth.host "mcp.labiraus.com") (ne .Values.nativeOAuth.proxyRelease "homelab-oauth2-proxy") (ne .Values.namespace "homelab") (ne .Values.nativeOAuth.browserPrincipal "cluster.local/ns/homelab/sa/homelab-oauth2-proxy") }}
+{{- fail "Pomerium requires native OAuth with the canonical private proxy and browser identity" }}
+{{- end }}
+{{- $_ := set .Values "env" (merge (dict "MCP_OAUTH_PROVIDER" "pomerium") (.Values.env | default dict)) }}
+{{- end }}
 {{- if .Values.nativeOAuth.enabled }}
 {{- $secret := required "nativeOAuth.databaseSecret is required" .Values.nativeOAuth.databaseSecret }}
 {{- $host := required "nativeOAuth.host is required" .Values.nativeOAuth.host }}

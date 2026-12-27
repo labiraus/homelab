@@ -1,1 +1,58 @@
+{{- if not .Values.pomerium.enabled }}
 {{- include "commonapi.manifest" . }}
+{{- else }}
+{{- $name := include "commonapi.fullname" . }}
+{{- $host := .Values.upstreamRouting.publicHost }}
+{{- if or (not .Values.upstreamRouting.enabled) (ne $host "mcp.labiraus.com") (ne (len .Values.ingress.hosts) 1) (ne (first .Values.ingress.hosts).host $host) (ne .Values.security.istio.peerAuthentication.mode "STRICT") (not .Values.security.istio.peerAuthentication.enabled) }}
+{{- fail "Pomerium requires the canonical browser host, mesh routing and STRICT mTLS" }}
+{{- end }}
+{{- $cfg := tpl (.Files.Get "pomerium.yaml") . }}
+{{- $secret := required "pomerium.secret must reference the PostgreSQL and session Secret" .Values.pomerium.secret }}
+{{- $google := required "pomerium.googleSecret is required" .Values.pomerium.googleSecret }}
+{{- $deploy := include "commonapi.deployment" . | fromYaml }}
+{{- $spec := $deploy.spec.template.spec }}
+{{- $c := first $spec.containers }}
+{{- $_ := set $c "image" .Values.pomerium.image }}
+{{- $_ := unset $c "lifecycle" }}
+{{- $_ := unset $c "envFrom" }}
+{{- $env := list }}
+{{- range $k := list "COOKIE_SECRET" "SHARED_SECRET" "DATABROKER_STORAGE_CONNECTION_STRING" }}
+{{- $env = append $env (dict "name" $k "valueFrom" (dict "secretKeyRef" (dict "name" $secret "key" $k))) }}
+{{- end }}
+{{- range $k := list "CLIENT_ID" "CLIENT_SECRET" }}
+{{- $env = append $env (dict "name" (printf "IDP_%s" $k) "valueFrom" (dict "secretKeyRef" (dict "name" $google "key" (printf "OAUTH2_PROXY_%s" $k)))) }}
+{{- end }}
+{{- $_ := set $c "env" $env }}
+{{- $_ := set $c "args" (list "--config" "/etc/labiraus/config.yaml") }}
+{{- $config := dict "configMap" (dict "name" $name) }}
+{{- $ca := dict "secret" (dict "name" $secret "items" (list (dict "key" "ca.crt" "path" "ca.crt"))) }}
+{{- $_ := set $c "volumeMounts" (list (dict "name" "config" "mountPath" "/etc/labiraus" "readOnly" true)) }}
+{{- $_ := set $spec "volumes" (list (dict "name" "config" "projected" (dict "sources" (list $config $ca)))) }}
+{{- $_ := set $deploy.spec.template.metadata.annotations "checksum/pomerium" (sha256sum $cfg) }}
+{{- $_ := set $deploy.spec.template.metadata.labels "labiraus.com/auth-provider" "pomerium" }}
+{{- $_ := set $c.readinessProbe.httpGet "path" "/healthz" }}
+{{- $_ := set $c.livenessProbe.httpGet "path" "/ping" }}
+{{- /* Authenticate owns the exact root. Preserve the SPA URL and existing login links. */}}
+{{- $paths := (first .Values.ingress.hosts).paths }}
+{{- range $path := list "/oauth2/start" "/oauth2/sign_in" "/oauth2/sign_out" }}
+{{- $dest := ternary "/.pomerium/sign_out" "/index.html" (eq $path "/oauth2/sign_out") }}
+{{- $paths = append $paths (dict "path" $path "pathType" "Exact" "rewrite" (dict "path" (dict "type" "ReplaceFullPath" "replaceFullPath" $dest))) }}
+{{- end }}
+{{- $_ := set (first .Values.ingress.hosts) "paths" $paths }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Values.namespace }}
+data:
+  config.yaml: |
+{{ $cfg | indent 4 }}
+---
+{{ toYaml $deploy }}
+---
+{{ include "commonapi.serviceAccount" . }}
+{{ include "commonapi.service" . }}
+{{ include "commonapi.httproute" . }}
+{{ include "commonapi.istio" . }}
+{{ include "commonapi.networkPolicy" . }}
+{{- end }}

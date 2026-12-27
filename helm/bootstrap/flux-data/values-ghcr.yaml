@@ -1,2 +1,7 @@
 image:
   repository: ghcr.io/labiraus/homelab
+postgres:
+  values:
+    pomerium:
+      enabled: true
+      passwordSecret: pomerium-credentials

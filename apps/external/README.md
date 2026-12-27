@@ -34,18 +34,18 @@ Run `go test -race ./...` here. Real database/API/browser acceptance runs throug
 - `/liveness`
 - `/metrics`
 
-Browser application routes are published through `oauth2-proxy` at `/api/...`. The separately gated native MCP authorization surface also exposes its bounded discovery/registration/token/revocation endpoints; its consent route remains behind the browser proxy.
+Browser routes run through the Google login proxy at `/api/...`. With `MCP_OAUTH_PROVIDER=pomerium`, Pomerium issues native credentials and external enforces consent, account membership and revocation. See [cutover](../../docs/authentication.md#pomerium-cutover).
 
 ## Authentication
 
 `external` now attaches auth middleware from `apps/pkg/api`.
 
 - certificate auth is derived from trusted `X-Forwarded-Client-Cert` details from Istio
-- OIDC auth is expected to arrive from `oauth2-proxy` through trusted upstream identity headers, preferring `X-Forwarded-Email` and falling back to related proxy user/email headers or Basic Auth username when needed
+- The trusted proxy supplies OIDC identity through `X-Forwarded-Email`. Pomerium removes caller identity alternatives before forwarding.
 - the authenticated email is validated against `auth.users` in Postgres
 - `/api/auth/status` returns the resolved mode, email, validity, and invalid reason
 - `/api/auth/providers` returns the configured federated login providers for browser clients
-- in the current repo choice, `OIDC_LOGIN_URL` should point at the local `oauth2-proxy` browser start URL, not directly at Google
+- Keep `OIDC_LOGIN_URL` on the local browser start route for both proxy configurations.
 
 ## Document Browser Surface
 

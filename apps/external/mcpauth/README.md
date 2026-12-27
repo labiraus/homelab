@@ -1,8 +1,8 @@
 # Native MCP authorization
 
-Opt-in implementation, disabled until protocol/database tests and live mesh isolation pass. No production schema is installed by startup. See [operator activation and restore handling](../../../docs/authentication.md).
+Use the [operator activation and restore procedure](../../../docs/authentication.md). Startup checks the application schema and role before enabling the endpoints.
 
-The native client needs an MCP authorization server; Google-backed website cookies alone do not supply client registration or resource-bound access tokens. This package reuses the authenticated browser identity for explicit consent, then issues opaque MCP-only tokens through authorization code + S256 PKCE. PostgreSQL stores only hashes of authorization handles, codes, CSRF values and tokens. Code redemption is atomic; refresh rotation retains replay evidence and revokes its family on reuse.
+With `MCP_OAUTH_PROVIDER=pomerium`, registration, authorization codes and both token types come from the private Pomerium issuer. The local mode serves existing installations until migration. The Labiraus registry stores credential hashes, preserves consent and enforces single-use grants and family revocation in either mode. The separate Pomerium Data Broker holds session data. Every client needs a new registration and sign-in at migration.
 
 Public registration accepts bounded exact HTTPS or loopback redirect addresses. Browser authorization is confined to the verified OAuth proxy principal and requires same-origin POST plus a separate secure CSRF cookie. Both the gateway and MCP validate credentials against the private authority; native token checks never trust caller identity headers. Existing registered-user validation remains authoritative. Separate SQL and a non-owner runtime role are required; no startup migration, Google token minting or permissive fallback is allowed.
 

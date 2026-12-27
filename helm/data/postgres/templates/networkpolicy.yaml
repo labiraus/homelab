@@ -25,6 +25,14 @@ spec:
           podSelector:
             matchLabels: {app.kubernetes.io/name: inference}
 {{- end }}
+{{- if .Values.pomerium.enabled }}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: homelab}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: homelab-oauth2-proxy
+              labiraus.com/auth-provider: pomerium
+{{- end }}
       ports:
         - protocol: TCP
           port: 5432

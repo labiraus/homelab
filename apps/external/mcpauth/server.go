@@ -29,6 +29,7 @@ var consentPage = template.Must(template.New("consent").Parse(`<!doctype html><h
 type Server struct {
 	Issuer, Resource string
 	Store            Store
+	pomerium         *pomeriumIssuer
 	// BrowserIdentity is used only behind the exact authenticated proxy mesh
 	// boundary. CheckCookie independently verifies a cookie with that proxy.
 	BrowserIdentity func(*http.Request) (string, bool)
@@ -50,6 +51,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/mcp-oauth/revoke", s.wrap(s.revoke))
 	mux.HandleFunc(AuthorizePath, s.wrap(s.authorize))
 	mux.HandleFunc(CheckPath, s.wrap(s.check))
+	if s.pomerium != nil {
+		mux.HandleFunc(completePath, s.wrap(s.completePomerium))
+	}
 }
 func (s *Server) wrap(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -167,8 +171,15 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(input.Name) == "" {
 		input.Name = "MCP client"
 	}
-	client := Client{ID: opaque("mcp_client_"), Name: input.Name, Redirects: input.Redirects}
-	if err := s.Store.Register(r.Context(), client); err != nil {
+	client := Client{Name: input.Name, Redirects: input.Redirects}
+	var err error
+	if s.pomerium != nil {
+		err = s.pomerium.register(r.Context(), &client)
+	} else {
+		client.ID = opaque("mcp_client_")
+		err = s.Store.Register(r.Context(), client)
+	}
+	if err != nil {
 		if errors.Is(err, ErrLimited) {
 			failure(w, 429, "temporarily_unavailable")
 		} else {
@@ -207,6 +218,10 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || !single(q) || q.Get("response_type") != "code" || q.Get("scope") != "mcp" || q.Get("resource") != s.Resource || q.Get("code_challenge_method") != "S256" || !challengePattern.MatchString(q.Get("code_challenge")) || len(q.Get("state")) < 1 || len(q.Get("state")) > 4096 || len(q.Get("client_id")) > 200 {
 		failure(w, 400, "invalid_request")
+		return
+	}
+	if pomeriumClient(q.Get("client_id")) != (s.pomerium != nil) {
+		failure(w, 400, "invalid_client")
 		return
 	}
 	client, err := s.Store.Client(r.Context(), q.Get("client_id"))
@@ -255,12 +270,19 @@ func (s *Server) consent(w http.ResponseWriter, r *http.Request, email string) {
 		failure(w, 400, "invalid_request")
 		return
 	}
+	if decision == "allow" && s.pomerium != nil {
+		s.approvePomerium(w, r, email, cookie.Value)
+		return
+	}
 	code := opaque("mcp_code_")
 	a, err := s.Store.Consent(r.Context(), digest(r.PostForm.Get("request")), digest(cookie.Value), email, digest(code), decision == "allow")
 	if err != nil {
 		failure(w, 403, "invalid_request")
 		return
 	}
+	s.redirectClient(w, r, a, code, decision == "allow")
+}
+func (s *Server) redirectClient(w http.ResponseWriter, r *http.Request, a Authorization, code string, allowed bool) {
 	dest, err := url.Parse(a.Redirect)
 	if err != nil {
 		failure(w, 500, "server_error")
@@ -269,7 +291,7 @@ func (s *Server) consent(w http.ResponseWriter, r *http.Request, email string) {
 	q := dest.Query()
 	q.Set("state", a.State)
 	q.Set("iss", s.Issuer)
-	if decision == "allow" {
+	if allowed {
 		q.Set("code", code)
 	} else {
 		q.Set("error", "access_denied")
@@ -288,12 +310,22 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	}
 	f := r.PostForm
 	client := f.Get("client_id")
-	if len(client) < 1 || len(client) > 200 {
+	if len(client) < 1 || len(client) > 200 || pomeriumClient(client) != (s.pomerium != nil) {
 		failure(w, 400, "invalid_client")
 		return
 	}
-	access, refresh := opaque("mcp_a_"), opaque("mcp_r_")
-	t := Credentials{AccessHash: digest(access), RefreshHash: digest(refresh), Family: opaque("")}
+	var access, refresh string
+	t := Credentials{Family: opaque("")}
+	if s.pomerium != nil {
+		t.issue = func() (string, string, error) {
+			var err error
+			access, refresh, err = s.pomerium.exchange(r.Context(), f)
+			return digest(access), digest(refresh), err
+		}
+	} else {
+		access, refresh = opaque("mcp_a_"), opaque("mcp_r_")
+		t.AccessHash, t.RefreshHash = digest(access), digest(refresh)
+	}
 	var err error
 	switch f.Get("grant_type") {
 	case "authorization_code":
@@ -342,8 +374,11 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request) {
 	var err error
 	auth := r.Header.Get("Authorization")
 	parts := strings.Fields(auth)
-	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && strings.HasPrefix(parts[1], "mcp_a_") && len(auth) < 200 {
+	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && len(auth) < 200 && strings.HasPrefix(parts[1], "mcp_a_") == (s.pomerium == nil) {
 		email, err = s.Store.Check(r.Context(), digest(parts[1]), s.Resource)
+		if err == nil && s.pomerium != nil {
+			err = s.pomerium.verify(r.Context(), parts[1], email)
+		}
 	} else if auth == "" && r.Header.Get("Cookie") != "" && s.CheckCookie != nil {
 		email, err = s.CheckCookie(r.Context(), r.Header.Get("Cookie"))
 	} else {

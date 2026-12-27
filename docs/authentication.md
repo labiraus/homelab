@@ -1,8 +1,8 @@
 # Authentication
 
-Google authenticates browser users through oauth2-proxy. External authorizes the
+Google authenticates browser users through the selected proxy. External authorizes the
 normalized email against `auth.users`, then checks current world authority.
-Native MCP clients use the separate local authorization server described below.
+Native MCP clients use the same public issuer URL across the [Pomerium migration](#pomerium-cutover).
 Metadata discovery, Google login and authenticated tool execution are distinct gates.
 
 ## Browser identity and routing
@@ -20,13 +20,13 @@ Google settings or registering the account again. The current UI labels all inva
 statuses "Signed out", including this backend failure. `email is not recognized`
 is the separate response for a completed lookup that found no registered account.
 
-The browser route is `mcp.labiraus.com` → oauth2-proxy → UI or external. The UI reads
+The browser route is `mcp.labiraus.com` → the selected proxy → UI or external. The UI reads
 `/api/auth/providers`; external publishes the start URL in `OIDC_LOGIN_URL`.
 The proxy forwards sanitized identity, with `X-Forwarded-Email` preferred by the
 existing API. The API's supported header fallbacks are safe only behind the exact
 trusted proxy/mesh boundary. Caller-supplied headers are not authentication.
 
-Keep `OAUTH2_PROXY_PASS_HOST_HEADER=true` and the proxy-scoped mesh VirtualService
+For oauth2-proxy keep `OAUTH2_PROXY_PASS_HOST_HEADER=true`. Both proxies use the mesh VirtualService
 in `helm/infra/oauth2-proxy/templates/upstream-routing.yaml`. Preserving the public
 Host lets external enforce same-origin writes; the explicit route avoids
 PassthroughCluster against STRICT mTLS. Do not weaken Origin checks to compensate
@@ -110,6 +110,83 @@ validation on the shared HTTPS listener makes certificates mandatory before brow
 OIDC. Keep normal HTTPS for the shared browser hostname; use a dedicated listener
 or hostname for certificate-only access.
 
+## Pomerium cutover
+
+The [proxy chart](../helm/infra/oauth2-proxy/pomerium.yaml) keeps the existing
+Service, port, service account and Google redirect URI. In Pomerium mode the
+`homelab-oauth2-proxy` workload runs [Pomerium Core](https://github.com/pomerium/pomerium/releases/tag/v0.34.4).
+Google returns to `https://mcp.labiraus.com/oauth2/callback`. The Gateway rewrites
+the exact root and old start links to the SPA entry and sends sign-out to
+`/.pomerium/sign_out`. The browser host stays intact for same-origin writes.
+Only the API receives the authenticated email. The registry and world roles
+continue to control application access.
+
+Pomerium owns [MCP registration, codes and token issuance](https://www.pomerium.com/docs/capabilities/mcp/reference).
+External keeps the existing discovery URLs, consent screen, membership, exact
+redirects, resource binding and revocation. Its private mesh route selects the
+public authority only for calls from external to the proxy Service. The Gateway
+must be denied direct access to `/.pomerium/mcp` and all descendants. Direct
+issuance would skip the Labiraus consent and revocation checks.
+
+Pomerium removes its session cookie before passing the consent POST upstream.
+After a valid approval, external exchanges the pending request for an HTTP-only
+one-minute receipt. The browser follows a 303 to `/mcp-oauth/complete` with
+the receipt, original CSRF cookie and Pomerium session. External verifies that
+session, atomically consumes the receipt for the same user and asks Pomerium
+for a code. No receipt goes into a URL. The subsequent exchange and refresh
+require both a valid Labiraus grant and a successful Pomerium response. Both
+MCP checks require a current grant and the same identity from Pomerium. An
+outage never falls back to local issuance. Labiraus can revoke a family before
+Pomerium's own session expires.
+
+### Rollout and rollback
+
+1. Restore healthy Flux dependencies including Longhorn, PostgreSQL, NATS,
+   processor and external. Check the running charts and images, current backup,
+   [credential names and CA](secrets.md#pomerium-credentials) and the
+   [isolated browser test](testing.md#pomerium-browser-and-native-oauth).
+   Preserve existing Google and native registry credentials.
+2. Check the [GHCR data settings](../helm/bootstrap/flux-data/values-ghcr.yaml)
+   first. They request the database once the PostgreSQL release can reconcile. The managed login owns only `pomerium` on `data/app-db`. CNPG restricts
+   its network login to that database over TLS, and the database policy admits
+   the proxy's labeled pods. Wait for the role and `Database/app-db-pomerium`
+   to reconcile. As the database operator, revoke public database privileges
+   with `REVOKE ALL ON DATABASE pomerium FROM PUBLIC` and revoke public schema
+   privileges with `REVOKE ALL ON SCHEMA public FROM PUBLIC` inside that database.
+   Verify the dedicated login has no app access. Pomerium manages only its own
+   [Data Broker tables](https://www.pomerium.com/docs/reference/databroker).
+3. During a coordinated login maintenance window publish the
+   [proxy overlay](../helm/bootstrap/flux-infra/values-pomerium.yaml). Wait for
+   one provider across all ready endpoints. Check private mesh isolation,
+   public refusal at the raw issuer paths, browser sign-in, registered and
+   unknown accounts, same-origin writes, logout and session persistence across
+   a replacement. Preserve the existing MCP CUSTOM provider.
+4. Publish the [external overlay](../helm/bootstrap/flux-apps/values-pomerium.yaml)
+   only with the verified Pomerium-capable external image. Confirm all ready
+   replicas use `MCP_OAUTH_PROVIDER=pomerium`. Check the public issuer,
+   anonymous and forged-header refusals, and rejection of previous credentials.
+   **Every native client must register again, sign in and approve access.**
+   Clear cached registrations in each client. For Codex use
+   `codex mcp logout homelab-mcp` followed by `codex mcp login homelab-mcp`.
+   Test tool listing and a document read through both transports. Keep all
+   other paths closed until these checks pass.
+
+For stages 3 and 4 merge the named overlay into the same directory's
+`values-ghcr.yaml` using `bash scripts/build/merge-helm-values.sh` with the
+base, overlay and output filenames. Review the diff, commit, push, and verify
+both the parent and child through [Flux](operations.md#read-only-discovery).
+The separate overlays keep ordinary image publication from changing providers.
+
+Before reopening a previous provider or exposing a restored store, drain
+issuance and run [the grant reset](../sql/mcp/revoke-after-restore.sql) in the
+application database so dormant credentials cannot revive. Reverse the external
+and proxy changes together, keeping the data overlay and credentials intact.
+The [retention policy](https://cloudnative-pg.io/docs/1.30/declarative_database_management/)
+keeps the database if its Kubernetes resource is removed. On physical restore
+also isolate restored Data Broker sessions and provision fresh signing and
+cookie secrets before re-exposure. Require new sign-in and test revocation.
+Do not reset credentials on ordinary restarts.
+
 ## Native MCP authorization
 
 Native authorization reuses website sign-in for explicit client consent, then
@@ -119,13 +196,13 @@ public discovery and authenticate every transport path.
 
 ## Protocol and isolation
 
-Discovery advertises the local issuer, `mcp` scope, S256 PKCE and public-client registration. Registration accepts HTTPS redirects or numerical loopback HTTP callbacks. HTTPS addresses match exactly; loopback callbacks may vary only their port. Registration is bounded to thirty clients per minute and 1,000 retained clients across replicas; unapproved registrations expire after one hour. Approved client IDs remain stable. Client names and return addresses are displayed before consent, with escaped HTML and framing disabled.
+Discovery advertises the public Labiraus issuer, `mcp` scope, S256 PKCE and public-client registration. Registration accepts HTTPS redirects or numerical loopback HTTP callbacks. HTTPS addresses match exactly. Loopback callbacks may vary only their port. Registration is bounded to thirty clients per minute and 1,000 retained clients across replicas. Unapproved registrations expire after one hour. Approved client IDs remain stable. Client names and return addresses are displayed before consent, with escaped HTML and framing disabled.
 
-Consent runs at `/api/mcp-oauth/authorize` behind the existing browser proxy. Only that exact mesh principal may reach it. Approval requires a registered user, same-origin POST and a separate secure, HTTP-only CSRF cookie bound to the pending request and user. Codes expire in two minutes and redeem atomically against client, redirect, resource and PKCE challenge. Access tokens last fifteen minutes; rotating refresh tokens retain the family's original seven-day expiry. Reuse of a spent refresh token revokes all descendants. Only hashes are stored in PostgreSQL. Removing a registered user cascades its pending grants and tokens; adding the same email again does not resurrect old credentials.
+Consent runs at `/api/mcp-oauth/authorize` behind the existing browser proxy. Only that exact mesh principal may reach it. Approval requires a registered user, same-origin POST and a separate secure, HTTP-only CSRF cookie bound to the pending request and user. Codes expire in two minutes and redeem atomically against client, redirect, resource and PKCE challenge. Access tokens last fifteen minutes. Rotating refresh tokens retain the family's original seven-day expiry. Reuse of a spent refresh token revokes all descendants. The Labiraus grant tables store only credential hashes. Treat the separate Pomerium Data Broker database and its backups as sensitive session data. Removing a registered user cascades its pending grants and tokens. Adding the same email again does not resurrect old credentials.
 
 The consent document uses `Referrer-Policy: same-origin`: `no-referrer` would turn a browser form POST's Origin into `null`, which must remain refused. Off-site callbacks receive no referrer. Its CSP permits the form's own origin and the already validated callback origin so Chromium can follow the consent redirect; codes remain bound to the complete registered URI. External CI exercises both decisions and callback delivery using real Chromium on owned loopback endpoints, alongside null/foreign Origin refusal.
 
-The gateway's `mcp-oauth` provider checks tokens through `/api/mcp-oauth/check`. Only the exact gateway and MCP service principals may reach that endpoint. MCP independently validates the original credential there too, so a forwarded identity or an edge path-matching discrepancy cannot authenticate a caller. It fails closed on errors and forwards only the validated email/user headers; application registered-user validation remains in place. Existing browser cookies are independently checked with the private OAuth2 Proxy endpoint. Caller identity headers never substitute for either validation. Public routing exposes only authorization metadata, registration, token exchange and revocation; consent remains on the authenticated `/api` route.
+The gateway's `mcp-oauth` provider checks tokens through `/api/mcp-oauth/check`. Only the exact gateway and MCP service principals may reach that endpoint. MCP independently validates the original credential there too, so a forwarded identity or an edge path-matching discrepancy cannot authenticate a caller. It fails closed on errors and forwards only the validated email/user headers. Application registered-user validation remains in place. External independently validates browser cookies at the selected proxy’s private `/oauth2/auth` endpoint. Caller identity headers never substitute for either validation. The gateway exposes authorization metadata, registration, token exchange and revocation. Consent stays on the authenticated `/api` route. Pomerium mode adds one browser completion endpoint.
 
 `mcp_oauth_runtime` is a separate non-owner login with no inheritance, elevated database privileges, canon access or user-registry writes. It can read registered users, operate its own credential tables and read its schema version. External refuses startup with the wrong role or schema. Neither startup nor Helm installs SQL.
 

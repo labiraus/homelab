@@ -1,0 +1,41 @@
+address: ":4180"
+# The Gateway terminates public TLS. Istio requires mTLS into this listener.
+insecure_server: true
+authenticate_service_url: https://{{ .Values.upstreamRouting.publicHost }}
+idp_provider: google
+idp_scopes: [openid, email, profile]
+databroker_storage_type: postgres
+cookie_http_only: true
+cookie_same_site: lax
+access_log_fields: [request-id, method, path, response-code, duration]
+authorize_log_fields: [request-id, method, path]
+runtime_flags:
+  mcp_dynamic_client_registration: true
+jwt_claims_headers:
+  X-Forwarded-Email: email
+routes:
+  # External calls this exact path privately for both Gateway and MCP checks.
+  # No browser identity header or request URL is forwarded by that client.
+  - name: Labiraus MCP
+    from: https://{{ .Values.upstreamRouting.publicHost }}
+    path: /oauth2/auth
+    response: {status: 200}
+    set_response_headers:
+      X-Auth-Request-Email: "%REQ(X-Forwarded-Email)%"
+    allow_any_authenticated_user: true
+    pass_identity_headers: true
+    mcp:
+      server:
+        path: /mcp
+  - from: https://{{ .Values.upstreamRouting.publicHost }}
+    regex: "^/api(/.*)?$"
+    to: http://{{ .Values.upstreamRouting.apiHost }}:80
+    allow_any_authenticated_user: true
+    preserve_host_header: true
+    pass_identity_headers: true
+    remove_request_headers: [Authorization, X-Forwarded-Client-Cert, X-Auth-Request-Email, X-Email, X-Forwarded-User, X-Auth-Request-User, X-User, UserID]
+  - from: https://{{ .Values.upstreamRouting.publicHost }}
+    to: http://{{ .Values.upstreamRouting.uiHost }}:80
+    allow_any_authenticated_user: true
+    preserve_host_header: true
+    remove_request_headers: [Authorization, Cookie, X-Forwarded-Client-Cert, X-Auth-Request-Email, X-Email, X-Forwarded-User, X-Auth-Request-User, X-User, UserID]

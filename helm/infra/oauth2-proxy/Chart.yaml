@@ -1,6 +1,6 @@
 apiVersion: v2
 name: oauth2-proxy
-description: Browser edge authentication via oauth2-proxy
+description: Browser authentication and staged Pomerium MCP issuance
 type: application
 version: 0.1.0
 sources:

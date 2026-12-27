@@ -92,6 +92,15 @@ func registerMCPOAuth(ctx context.Context, mux *http.ServeMux) error {
 		}
 		return email, nil
 	}
+	switch os.Getenv("MCP_OAUTH_PROVIDER") {
+	case "", "local":
+	case "pomerium":
+		if err := server.UsePomerium(proxy); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("unsupported MCP OAuth provider")
+	}
 	server.Register(mux)
 	configured = true
 	go func() { <-ctx.Done(); pool.Close() }()

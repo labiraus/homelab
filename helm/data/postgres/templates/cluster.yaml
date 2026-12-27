@@ -12,6 +12,15 @@ spec:
   instances: {{ .Values.cluster.instances }}
   imageName: {{ .Values.cluster.image }}
   {{- $roles := list }}
+  {{- if .Values.pomerium.enabled }}
+  {{- if not .Values.networkPolicy.enabled }}{{ fail "Pomerium requires the database ingress policy" }}{{ end }}
+  {{- $roles = append $roles (dict "name" "pomerium" "secret" (required "pomerium.passwordSecret is required" .Values.pomerium.passwordSecret) "login" true) }}
+  postgresql:
+    pg_hba:
+      - hostssl pomerium pomerium all scram-sha-256
+      - host all pomerium all reject
+      - host pomerium all all reject
+  {{- end }}
   {{- if .Values.worldbuilderRoles.enabled }}
   {{- $roles = concat $roles (list (dict "name" "worldbuilder_owner" "secret" .Values.worldbuilderRoles.ownerSecret "login" .Values.worldbuilderRoles.migrationLogin) (dict "name" "worldbuilder_external" "secret" .Values.worldbuilderRoles.externalSecret "login" true) (dict "name" "worldbuilder_relay" "secret" .Values.worldbuilderRoles.relaySecret "login" true)) }}
   {{- end }}

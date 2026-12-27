@@ -1,0 +1,65 @@
+{{- $name := include "commonapi.fullname" . }}
+{{- $external := printf "cluster.local/ns/%s/sa/homelab-external" .Values.namespace }}
+# Reserve the private paths before the first Pomerium pod is admitted.
+# Only external can exchange grants with Pomerium. Public clients use the
+# existing consent, registration, token and revocation paths on external.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ $name }}-issuer-private
+  namespace: {{ .Values.namespace }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "commonapi.selectorLabels" . | nindent 6 }}
+  action: DENY
+  rules:
+    - from:
+        - source:
+            notPrincipals: [{{ $external | quote }}]
+      to:
+        - operation:
+            paths: ["/.pomerium/mcp", "/.pomerium/mcp/*"{{ if .Values.pomerium.enabled }}, "/oauth2/auth", "/oauth2/auth/*"{{ end }}]
+{{- if .Values.pomerium.enabled }}
+---
+# Authenticate reserves the root. Keep the common HTTP-to-HTTPS root
+# redirect and rewrite only the exact HTTPS request to the SPA entry.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $name }}-root
+  namespace: {{ .Values.namespace }}
+spec:
+  parentRefs:
+    - {name: gateway, namespace: ingress, sectionName: https}
+  hostnames: [{{ .Values.upstreamRouting.publicHost | quote }}]
+  rules:
+    - matches:
+        - path: {type: Exact, value: /}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: {type: ReplaceFullPath, replaceFullPath: /index.html}
+      backendRefs:
+        - {name: {{ $name }}, port: 80}
+---
+# Keep the Service address for routing and mTLS. Pomerium binds MCP tokens
+# to the public authority, which only this scoped private route supplies.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ $name }}-issuer
+  namespace: {{ .Values.namespace }}
+spec:
+  exportTo: ["."]
+  hosts: [{{ printf "%s.%s.svc.cluster.local" $name .Values.namespace | quote }}]
+  gateways: [mesh]
+  http:
+    - match:
+        - sourceLabels: {app.kubernetes.io/instance: homelab-external}
+      rewrite: {authority: {{ .Values.upstreamRouting.publicHost | quote }}}
+      route:
+        - destination:
+            host: {{ printf "%s.%s.svc.cluster.local" $name .Values.namespace }}
+            port: {number: 80}
+{{- end }}

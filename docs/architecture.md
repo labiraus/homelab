@@ -20,7 +20,9 @@ inventory and verified export/restore before any separately authorized retiremen
 
 ```mermaid
 flowchart LR
-  Browser --> Proxy[oauth2-proxy / Google]
+  Browser --> Proxy[Google browser proxy]
+  Proxy -. Pomerium sessions .-> Broker[(PostgreSQL Data Broker)]
+  External -. Pomerium issuance .-> Proxy
   Proxy --> UI[UI]
   Proxy --> External[external]
   Client[MCP client] --> MCP[mcp]

@@ -107,7 +107,8 @@ no paid fallback. Legacy local allowances are historical compatibility settings,
 not the proxy's current local cost policy. Model smoke commands perform inference
 and are not read-only discovery.
 
-For native login follow [authentication](authentication.md); verify actual client
+For Pomerium follow the [staged cutover](authentication.md#pomerium-cutover).
+For native login follow [authentication](authentication.md) and verify actual client
 consent, initialize, tools and document reads. Worldbuilder delegation additionally
 requires the shared signing key only in external/MCP, exact edge identities on both
 transports, unsigned/expired/wrong-audience refusal, scoped read/draft retries and

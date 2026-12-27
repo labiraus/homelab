@@ -1,0 +1,4 @@
+external:
+  values:
+    nativeOAuth:
+      provider: pomerium

@@ -19,7 +19,22 @@ type Client struct {
 }
 type Authorization struct{ IDHash, ClientID, Email, Redirect, Resource, Challenge, State, CSRFHash string }
 type CodeInput struct{ Hash, ClientID, Redirect, Resource, Challenge string }
-type Credentials struct{ AccessHash, RefreshHash, Family string }
+type Credentials struct {
+	AccessHash, RefreshHash, Family string
+	// Request fresh credentials only after validating the grant under the
+	// database lock. A replay must still revoke the entire family.
+	issue func() (accessHash, refreshHash string, err error)
+}
+
+func (c *Credentials) prepare() error {
+	if c.issue == nil {
+		return nil
+	}
+	var err error
+	c.AccessHash, c.RefreshHash, err = c.issue()
+	return err
+}
+
 type Store interface {
 	Register(context.Context, Client) error
 	Client(context.Context, string) (Client, error)
@@ -41,6 +56,10 @@ func refused(err error) error {
 }
 
 func (s *Postgres) Register(ctx context.Context, c Client) error {
+	return s.register(ctx, &c, nil)
+}
+
+func (s *Postgres) register(ctx context.Context, c *Client, create func() (string, error)) error {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -69,6 +88,12 @@ func (s *Postgres) Register(ctx context.Context, c Client) error {
 	if total >= 1000 || recent >= 30 {
 		return ErrLimited
 	}
+	if create != nil {
+		c.ID, err = create()
+		if err != nil {
+			return err
+		}
+	}
 	raw, err := json.Marshal(c.Redirects)
 	if err != nil {
 		return err
@@ -93,6 +118,10 @@ func (s *Postgres) SaveAuthorization(ctx context.Context, a Authorization) error
 	return err
 }
 func (s *Postgres) Consent(ctx context.Context, idHash, csrfHash, email, codeHash string, allow bool) (Authorization, error) {
+	return s.consume(ctx, idHash, csrfHash, email, allow, func(Authorization) (string, error) { return codeHash, nil })
+}
+
+func (s *Postgres) consume(ctx context.Context, idHash, csrfHash, email string, allow bool, issue func(Authorization) (string, error)) (Authorization, error) {
 	var a Authorization
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
@@ -104,6 +133,10 @@ func (s *Postgres) Consent(ctx context.Context, idHash, csrfHash, email, codeHas
 		return a, refused(err)
 	}
 	if allow {
+		codeHash, err := issue(a)
+		if err != nil {
+			return a, err
+		}
 		if _, err = tx.Exec(ctx, `UPDATE mcp_oauth.client SET approved=true WHERE id=$1`, a.ClientID); err != nil {
 			return a, err
 		}
@@ -125,6 +158,9 @@ func (s *Postgres) Exchange(ctx context.Context, c CodeInput, t Credentials) err
 	err = tx.QueryRow(ctx, `DELETE FROM mcp_oauth.code WHERE code_hash=$1 AND client_id=$2 AND redirect_uri=$3 AND resource=$4 AND challenge=$5 AND expires_at>now() RETURNING email`, c.Hash, c.ClientID, c.Redirect, c.Resource, c.Challenge).Scan(&email)
 	if err != nil {
 		return refused(err)
+	}
+	if err := t.prepare(); err != nil {
+		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO mcp_oauth.token(access_hash,refresh_hash,family,client_id,email,resource,expires_at,refresh_expires_at) VALUES($1,$2,$3,$4,$5,$6,now()+interval '15 minutes',now()+interval '7 days')`, t.AccessHash, t.RefreshHash, t.Family, c.ClientID, email, c.Resource)
 	if err != nil {
@@ -164,6 +200,9 @@ func (s *Postgres) Rotate(ctx context.Context, hash, client, resource string, t 
 	}
 	if expired {
 		return ErrDenied
+	}
+	if err := t.prepare(); err != nil {
+		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO mcp_oauth.token(access_hash,refresh_hash,family,client_id,email,resource,expires_at,refresh_expires_at) SELECT $1,$2,family,client_id,email,resource,now()+interval '15 minutes',refresh_expires_at FROM mcp_oauth.token WHERE refresh_hash=$3`, t.AccessHash, t.RefreshHash, hash)
 	if err != nil {

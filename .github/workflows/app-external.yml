@@ -18,6 +18,8 @@ on:
       - "sql/worldbuilder/**"
       - "sql/mcp/**"
       - "scripts/worldbuilder/**"
+      - "scripts/validation/pomerium/**"
+      - "scripts/validation/test-pomerium.sh"
       - "apps/pkg/**"
       - ".github/actions/docker/**"
       - ".github/workflows/app-external.yml"
@@ -85,6 +87,17 @@ jobs:
 
       - name: Worldbuilder PostgreSQL migration and integrity checks
         run: bash scripts/worldbuilder/test-postgres.sh
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.15.2'
+      - uses: azure/setup-helm@v5.0.1
+        with:
+          version: 'v4.3.1'
+      - name: Pomerium login, persistence and native MCP issuance
+        run: |
+          python3 -m pip install -r scripts/worldbuilder/requirements.txt
+          bash scripts/validation/test-pomerium.sh
 
   ghcr:
     needs: [test, platform-acceptance]

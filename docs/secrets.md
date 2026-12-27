@@ -90,6 +90,8 @@ working deployed credentials.
 | --- | --- |
 | `flux-system/ghcr-creds` | `kubernetes.io/dockerconfigjson`; private OCI chart pulls |
 | `homelab/oauth2-proxy-google` | `OAUTH2_PROXY_CLIENT_ID`, `OAUTH2_PROXY_CLIENT_SECRET`, `OAUTH2_PROXY_COOKIE_SECRET` |
+| `data/pomerium-credentials` | CNPG basic auth for the dedicated `pomerium` login |
+| `homelab/pomerium-runtime` | `COOKIE_SECRET`, `SHARED_SECRET`, `ca.crt` and `DATABROKER_STORAGE_CONNECTION_STRING` |
 | `ingress/homelab-client-ca` | Public `ca.crt` for optional client certificate validation |
 | `homelab/documents-minio-credentials` | Legacy source `accessKey`, `secretKey` |
 | `data/cnpg-backup-s3` | Legacy CNPG source storage identity |
@@ -113,6 +115,23 @@ SeaweedFS generation writes `ansible/out/seaweedfs/k8s-secrets.yaml`; legacy Min
 state writes `ansible/out/k8s-secrets/`. These are outputs, not automatic application
 steps. Install target credentials only in the reviewed cutover sequence. Preserve
 source credentials for rollback. Never expose either S3 store directly to browsers.
+
+## Pomerium credentials
+
+On a new installation verify the selected cluster, then run
+`python3 scripts/pomerium-secrets.py --context "$(kubectl config current-context)"`.
+It verifies the CNPG server certificate for `app-db-rw.data.svc.cluster.local`
+and performs a server-side dry run. Add `--create` once to create both Secrets.
+The script refuses existing names. If only one creation succeeded, recover the
+matching password through the operator's private Secret workflow before proceeding.
+The two random session keys are independent of the Google client credentials.
+The proxy reads the Google client ID and secret from `oauth2-proxy-google`.
+
+The database URI requires `sslmode=verify-full` and the public CNPG CA mounted
+at `/etc/labiraus/ca.crt`. When `data/app-db-ca` changes, update the matching
+`ca.crt` in `homelab/pomerium-runtime` and roll the proxy before the previous
+chain expires. Preserve signing and cookie keys for normal deployments. Verify
+browser and native sessions after each [rollout](authentication.md#rollout-and-rollback).
 
 ## Rotation
 

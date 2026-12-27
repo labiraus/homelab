@@ -342,6 +342,7 @@ worldbuilder:
 # client protocol and exact gateway/browser identities have been verified.
 nativeOAuth:
   enabled: false
+  provider: local
   databaseSecret: ""
   host: mcp.labiraus.com
   browserPrincipal: ""

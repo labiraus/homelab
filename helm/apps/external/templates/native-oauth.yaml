@@ -1,4 +1,5 @@
 {{- if .Values.nativeOAuth.enabled }}
+{{- $pomerium := eq .Values.nativeOAuth.provider "pomerium" }}
 {{- $browser := required "nativeOAuth.browserPrincipal must be verified" .Values.nativeOAuth.browserPrincipal }}
 {{- $gateway := required "nativeOAuth.gatewayPrincipal must be verified" .Values.nativeOAuth.gatewayPrincipal }}
 {{- $mcp := required "nativeOAuth.mcpPrincipal must be verified" .Values.nativeOAuth.mcpPrincipal }}
@@ -23,6 +24,9 @@ spec:
         - path: {type: Exact, value: /mcp-oauth/register}
         - path: {type: Exact, value: /mcp-oauth/token}
         - path: {type: Exact, value: /mcp-oauth/revoke}
+        {{- if $pomerium }}
+        - path: {type: Exact, value: /mcp-oauth/complete}
+        {{- end }}
       backendRefs:
         - name: {{ $name }}
           port: 80
@@ -58,7 +62,7 @@ spec:
       to:
         - operation:
             ports: ["8080"]
-            paths: ["/.well-known/oauth-authorization-server", "/mcp-oauth/register", "/mcp-oauth/token", "/mcp-oauth/revoke", "/api/mcp-oauth/check"]
+            paths: ["/.well-known/oauth-authorization-server", "/mcp-oauth/register", "/mcp-oauth/token", "/mcp-oauth/revoke", "/api/mcp-oauth/check"{{ if $pomerium }}, "/mcp-oauth/complete"{{ end }}]
     - from:
         - source:
             principals: [{{ $mcp | quote }}]
@@ -110,7 +114,13 @@ spec:
         - operation:
             methods: ["GET"]
             ports: ["4180"]
-            paths: ["/oauth2/auth"]
+            paths: ["/oauth2/auth"{{ if $pomerium }}, "/.pomerium/mcp/authorize"{{ end }}]
+        {{- if $pomerium }}
+        - operation:
+            methods: ["POST"]
+            ports: ["4180"]
+            paths: ["/.pomerium/mcp/register", "/.pomerium/mcp/token"]
+        {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

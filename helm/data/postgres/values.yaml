@@ -55,6 +55,10 @@ nativeOAuthRole:
   enabled: false
   passwordSecret: ""
 
+pomerium:
+  enabled: false
+  passwordSecret: ""
+
 inferenceRoles:
   enabled: false
   migrationLogin: false

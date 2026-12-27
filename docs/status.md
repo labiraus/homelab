@@ -83,7 +83,11 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
    `mcp-oauth` provider. Compare DNS, WAN and private Gateway TLS. Require a normal-DNS
    [public check](operations.md#public-connectivity) with `attempts[].ok` true,
    including anonymous and forged-header refusal.
-4. **Verify authenticated MCP.** The [GHCR overlay](../helm/bootstrap/flux-apps/values-ghcr.yaml)
+4. **Switch authentication and verify MCP.** Confirm the dedicated database,
+   CA and private issuer policy before [activating Pomerium](authentication.md#rollout-and-rollback).
+   Verify Google login and logout, then re-register each native client and
+   test that the previous credentials fail.
+   The [GHCR overlay](../helm/bootstrap/flux-apps/values-ghcr.yaml)
    pins a release that passed [isolated checks](operations.md#check-an-mcp-release-candidate)
    and public discovery. Keep that pin until another candidate passes. With
    the actual client, test native consent and check the negotiated revision.
@@ -115,6 +119,8 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
+| 27 Dec 2026 Pomerium preparation | Created both [new Secrets](secrets.md#pomerium-credentials) after verifying the database certificate. The [network-isolated fixture](testing.md#pomerium-browser-and-native-oauth) passed Chromium OIDC, consent, registration, PKCE, rotation, replay refusal, revocation, proxy restart and logout with Pomerium v0.34.4 and PostgreSQL over verified TLS. The 35 chart combinations, composed overlays, installed CRD schema checks and disposable PostgreSQL restore passed. At 18:37 UTC Longhorn and NATS upgrades still blocked PostgreSQL and external reconciliation. Database provisioning, live mesh checks, Google login and client migration remain open. |
+| 27 Dec 2026 Google callback | Two callbacks at 17:58 UTC failed CSRF checks during overlapping redirects. Flux installed [the cookie fix](https://github.com/labiraus/homelab/actions/runs/52149233831). Four concurrent login starts retained distinct secure cookies. Actual Google completion remains unverified. |
 | 27 Dec 2026 UI delivery | [UI publication](https://github.com/labiraus/homelab/actions/runs/52141540457) matched `e56b044` in GHCR. The [release check](../scripts/validation/app_release.py) matched both full digests through Flux and the serving Pod before and after testing. All 22 served files matched the published image. All 53 Chromium workspace cases passed against those files with simulated APIs. |
 | 27 Dec 2026 API and processor | GHCR chart annotations and image labels matched [external](https://github.com/labiraus/homelab/actions/runs/52141540473) at `e56b044` and [processor](https://github.com/labiraus/homelab/actions/runs/52139892557) at `6bd3948`. Flux fetched both chart digests. The HelmReleases reported `DependencyNotReady` through PostgreSQL and NATS respectively. Earlier images still served traffic. |
 | 27 Dec 2026 MCP delivery | [MCP](https://github.com/labiraus/homelab/actions/runs/52145293133) from `7bedba0` uses the official Go SDK v1.9.1. The [Go client tests](../apps/mcp/sdk_test.go) covered sessionless 2026-07-28 calls, signed dates and document subscriptions. The [isolated image](operations.md#check-an-mcp-release-candidate) passed identity refusal, tool listing and exact text and binary round trips on 2026-07-28, 2025-11-25 and 2024-11-05. After [Helm publication](https://github.com/labiraus/homelab/actions/runs/52146939253), Flux, Helm and the one ready backend matched the [promoted chart and image digests](https://github.com/labiraus/homelab/commit/7f54480920ccae1e4a552a06cbac45d9410bd0e6). Signing and real-client consent remain unverified. |
