@@ -46,3 +46,12 @@ yq -e '.[] | select(.name == "oauth2-proxy") | .envoyExtAuthzHttp.pathPrefix == 
 yq '.[] | select(.name == "mcp-oauth") | .envoyExtAuthzHttp' "$fixture/parent-auth.yaml" > "$fixture/native-auth.yaml"
 yq -e '(.pathPrefix == "/api/mcp-oauth/check?") and (.failOpen == false) and (.statusOnError == "503")' "$fixture/native-auth.yaml" >/dev/null
 echo 'PASS: bootstrap overrides preserve both named auth providers and failure refusal'
+
+# Parallel /sw.js and icon redirects must leave the browser login cookie intact.
+helm template homelab-oauth2-proxy "$repo_root/helm/infra/oauth2-proxy" -n homelab > "$fixture/browser.yaml"
+yq 'select(.kind == "Deployment") | .spec.template.spec.containers[]
+    | select(.name == "oauth2-proxy") | .env | map({"key": .name, "value": .value}) | from_entries' "$fixture/browser.yaml" > "$fixture/cookies.yaml"
+yq -e '.OAUTH2_PROXY_COOKIE_CSRF_PER_REQUEST == "true" and
+      .OAUTH2_PROXY_COOKIE_CSRF_PER_REQUEST_LIMIT == "8" and
+      .OAUTH2_PROXY_COOKIE_SECURE == "true" and .OAUTH2_PROXY_COOKIE_SAMESITE == "lax"' "$fixture/cookies.yaml" >/dev/null
+echo 'PASS: overlapping browser redirects use bounded per-request CSRF cookies'

@@ -160,6 +160,9 @@ env:
   OAUTH2_PROXY_WHITELIST_DOMAINS: "mcp.labiraus.com"
   OAUTH2_PROXY_COOKIE_SECURE: "true"
   OAUTH2_PROXY_COOKIE_SAMESITE: "lax"
+  # A service-worker or icon fetch can start another login before Google returns.
+  OAUTH2_PROXY_COOKIE_CSRF_PER_REQUEST: "true"
+  OAUTH2_PROXY_COOKIE_CSRF_PER_REQUEST_LIMIT: "8"
   OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"
   OAUTH2_PROXY_PASS_USER_HEADERS: "true"
   OAUTH2_PROXY_PREFER_EMAIL_TO_USER: "true"

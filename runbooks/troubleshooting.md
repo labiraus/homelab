@@ -10,6 +10,7 @@ incident used it.
 | Symptom | Check and next action |
 | --- | --- |
 | Public HTTPS times out or presents another hostname | Compare ordinary DNS, current WAN and private Gateway; preserve Host/SNI and TLS verification for diagnostic overrides. Check hosted results independently. See [operations](../docs/operations.md#public-connectivity). |
+| Google returns to oauth2-proxy with 403 and `CSRF token mismatch` | Check for a second login redirect from `/sw.js` or an icon before the callback. Verify [per-request CSRF cookies](../docs/authentication.md#google-callback-403) and start a fresh login. Keep callback URLs private. |
 | Google rejects outside-domain users | Inspect the existing project's audience and proxy wildcard domains. Register intended emails separately; test registered and unregistered users. See [authentication](../docs/authentication.md). |
 | Browser login loops, plain Authenticated or RBAC denial | Inspect selected provider, exact service/Service port, redirect and reverse-proxy upstreams. Preserve public Host plus proxy-scoped mesh routing; parent values can replace child provider lists. |
 | Signed out after Google login; reason is `identity validation failed` | The API received identity but its database lookup failed. Check CNPG readiness, ready `app-db-rw` endpoints and database transport; repeated login or account registration does not repair an unavailable database. See [authentication](../docs/authentication.md). |

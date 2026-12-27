@@ -68,6 +68,26 @@ remain invalid and unable to read worlds. The proxy wildcard, lack of an `hd` fi
 or a successful Google callback alone does not establish these behaviors. The
 latest retained audience/device limitations are in [status](status.md).
 
+## Google callback 403
+
+When oauth2-proxy reports `CSRF token mismatch` on `/oauth2/callback`, compare
+the times and paths of other 302 responses between login and callback. A
+background request for `/sw.js` or `/favicon.ico` can also start Google login.
+A shared CSRF cookie then replaces the one needed by the first callback.
+Keep callback query strings, redirect locations, cookie values and OAuth
+credentials out of diagnostics.
+
+The [browser proxy](../helm/infra/oauth2-proxy/values.yaml) uses
+[per-request CSRF cookies](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview/).
+It keeps Secure, HttpOnly and SameSite=Lax. The configured limit is eight
+existing cookies. In v7.15.5 the proxy prunes before setting the newest cookie,
+so nine can remain after a redirect. Check both settings in the running Pod
+after Flux reconciles. In a fresh browser session, verify that redirects for
+`/`, `/sw.js` and `/favicon.ico` set distinct CSRF cookies and leave the first
+one intact. Start a new login after a rollout and complete it once. Verify
+`/api/auth/status` reports `mode: oidc` and `valid: true` for the registered
+account. Do not replay the callback or disable the CSRF check.
+
 ## Client certificates
 
 The optional certificate path uses gateway-validated email identity and
