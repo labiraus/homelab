@@ -3,7 +3,12 @@
 The source catalogue and procedures below are versioned repository contracts.
 Publication, activation and live model acceptance are tracked in [status](status.md).
 
-The independent Go service in `apps/inference` is the policy boundary for Worldbuilder and operator experiments. It uses the existing Envoy AI Gateway controllers for translation and routing. Local is the default; there is no paid fallback. Source activation is opt-in; the latest retained evidence does not establish publication or deployment of the independent proxy. AWS account access, allowance eligibility and live model acceptance remain activation gates.
+The independent Go service in `apps/inference` enforces policy for Worldbuilder
+and operator experiments through the existing Envoy AI Gateway controllers. Its
+default profile is local with no paid fallback. Publishing the image and chart
+leaves [Flux activation](../helm/bootstrap/flux-infra/values.yaml) off by default.
+Worldbuilder retains legacy accounting until the explicit proxy rollout. Paid
+activation also requires AWS access, allowance eligibility and live model checks.
 
 ## Routes and contracts
 
@@ -94,7 +99,7 @@ Verify the $145 allowance includes Bedrock, model access/EULA/account requiremen
 
 Activate in stages:
 
-1. Before publishing the updated external/orchestrator binaries, back up and apply Worldbuilder migration 010 and grants: enabled binaries require schema 10 even while proxy activation is off. Drain current generation work before that coordinated upgrade. Provision client Secrets and publish the inference image/chart through App Inference CI/CD. Merge the explicit `helm/bootstrap/flux-infra/values-inference.yaml` and `helm/bootstrap/flux-apps/values-inference.yaml` settings into the repository's effective Flux values. Default values alone leave activation off. Local cutover removes the old chat bypass; embeddings stay unchanged. Drain existing generation/inference before upgrading; legacy queued jobs retain legacy pins and require explicit handling.
+1. Verify installed Worldbuilder schema 10 and grants, required by enabled external and generation workers even with the proxy off. For older installations, follow the [backup, rehearsal and upgrade procedure](operations.md#publication-and-activation) before activating those binaries. Verify the intended App Inference CI/CD image and chart, provision client Secrets and drain generation and inference work. Handle queued legacy jobs explicitly using their original pins. Merge the reviewed `helm/bootstrap/flux-infra/values-inference.yaml` and `helm/bootstrap/flux-apps/values-inference.yaml` settings into the effective Flux values. Local cutover removes the old chat bypass and preserves the embedding route.
 2. Verify local authenticated requests, direct bypass denial, Worldbuilder quality/generation recovery, retained cache and dashboards before enabling any cloud route.
 3. Enable cloud with verified pricing, dedicated ledger, certificate/helper ARNs and **operator-only** cloud permission. Run `experiment.py evaluate --model bedrock-nova --paid` and then `bedrock-sonnet`; run the same Worldbuilder eleven-case suite for each through the proxy. These calls consume the shared budget.
 4. Only after both model-specific acceptance checks, permit Worldbuilder cloud access and explicitly configure `worldbuilder.aiBudget.profile` and `profileRevision` in deployment values. Keep `local-default` otherwise. Queued jobs retain their original profile/revision; their provider never follows a later configuration change.

@@ -111,8 +111,18 @@ probe separate. If MCP discovery succeeds while OAuth issuer discovery and the
 transports return 503, check the `homelab-external` Service and ready EndpointSlices
 in `homelab`. The issuer route uses that backend directly. The Gateway also
 calls it through the `mcp-oauth` provider and denies access on upstream errors.
-Keep that policy in place during recovery. Verify the published MCP version
-against the observed manifest independently.
+Keep that policy in place during recovery.
+
+Check the MCP version separately. A nonempty `mcp.chartVersion` in the effective
+[`flux-apps` GHCR values](../helm/bootstrap/flux-apps/values-ghcr.yaml) selects an
+[exact OCI tag](../helm/bootstrap/flux-apps/templates/mcp.yaml). Compare the
+installed parent values, child OCI reference, Helm revision and running image
+before diagnosing stalled reconciliation. The [public workflow](../.github/workflows/public-endpoints.yml)
+expects the new run's version after App MCP CI/CD, even while Flux targets a
+previously verified build. Verify the replacement's authentication and document
+bytes before advancing the pin through GitOps. After rollout, repeat the public
+check with `--expected-mcp-version` set to the promoted image tag and verify
+authenticated access from the actual client.
 
 For recurring failure, compare ordinary public DNS with the currently observed WAN
 address and the private Gateway before changing application or TLS configuration.

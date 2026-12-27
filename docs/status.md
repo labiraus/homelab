@@ -1,51 +1,118 @@
 # Status and evidence
 
-Documentation reconciled against repository source on **26 October 2026**; live
-recovery observations added on **27 October 2026**, with user confirmation of browser
-sign-in on **28 October 2026**. The documentation cleanup itself did not perform
-live checks, publication or deployment.
-Dates below are observation dates; none establishes present production health.
-Source implementation, local fixtures, hosted publication and deployment are
-separate evidence levels. Git history retains superseded checkpoint narratives.
+**27 December 2026 · Local progress on top of `d182d8a`.** Worldbuilder now shows
+focused relationships inside Ask answers. The next [product task](#work-that-can-proceed-without-cluster-access)
+is to show the consequences of a proposed change before the user saves it.
 
-On **27 December 2026**, OAuth issuer discovery returned HTTP 503 through both
-public DNS and the private Gateway. The Kubernetes API timed out. The application
-images and charts from `main` were published, but deployment remains unverified.
+**Release blocked on manual cluster repair.** On 26 December the database writer
+had no serving endpoint and CNPG reported its last successful backup on 19 November.
+On 27 December the Kubernetes API timed out and hosted OAuth and MCP checks
+returned 503. The [recovery and verification sequence](#restore-service-and-verify-the-release)
+resumes with the operator. Local work below has not been deployed.
+
+**Proposed release milestone** — Restore a fresh backup in isolation, then demonstrate
+that two people can propose, review and publish a change in Worldbuilder and read
+the resulting revision through both the browser and a native Labiraus MCP client.
 
 ## Current source
 
-- Worldbuilder uses schema **10**. Schema 9 introduced Authors/Readers, administrative
-  publication policy, immutable established accounts, shared conversations and PWA
-  writing; schema 10 adds inference profile pins. Older role/persistence descriptions
-  are superseded for new writes, not retroactively rewritten in stored history.
-- UI supports conversation-centered work, exact scoped sources, inline editable/
-  refinable candidates, review return paths and opt-in account-bound offline writing.
-  Unsaved candidate edits remain memory-only; see [experience](worldbuilder/experience.md).
-- Independent inference proxy and explicit EU Bedrock profiles are implemented
-  opt-in. Local has no monetary/daily quota; paid routing requires verified prices,
-  credentials and the shared $100 UTC-month ledger. No paid fallback is permitted.
-- Canon lexical discovery, reviewed branches, calendars, private scenes and durable
-  jobs have source coverage. Optional canon semantic search needs its own deployment
-  and real-corpus acceptance; document embeddings do not establish that activation.
-- SeaweedFS 4.51 is the private target pin. Source defaults retain MinIO until final
-  frozen reference/copy/map/restore/cutover gates pass. Source data is retained.
-- Application modules and CI use Go 1.27.3; Node images use 26.12.1. The inference
-  JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
+The [original milestones](https://github.com/labiraus/homelab/blob/61098a84b89056c6ab37959bc5b3e8942a4e31bd/docs/worldbuilder/02-WORLDBUILDER-MIGRATION.md#milestones-and-gates)
+explain the scope. The [current decisions](worldbuilder/decisions.md), [API](worldbuilder/api.md)
+and [six journeys](worldbuilder/experience.md#behavioral-acceptance-journeys) govern acceptance.
+The [ledger](#retained-acceptance-ledger) dates each observation. A successful fixture,
+a published artifact and a working deployment answer different questions.
+
+| Plan | What exists | What remains open |
+| --- | --- | --- |
+| M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–010 and dedicated roles](../sql/worldbuilder/README.md). Production reached schema 10 in October. | Verify the recovered writer, grants, fresh backup and restore. Inventory any external Cassandra consumers before considering retirement. |
+| M2–3 · Canon and governance | [Typed records](../apps/external/worldbuilder/domain.go), exact fictional time, calendars, reviewed snapshot branches and immutable accounts. [Publication](../apps/external/worldbuilder/store.go) validates and commits the revision, projection, audit and outbox atomically. | Exercise the current Author/Reader and Administrator policy with distinct people. Older operator self-review predates this policy. |
+| M4 · Workspace and editor | Manual editing, history, review and search work without AI. Shared threads save final results. Inline refinement, [focused relationship answers](worldbuilder/api.md#scoped-connection-traversal), scoped citations, review return and account-bound [offline writing](worldbuilder/experience.md#device-lifecycle) have browser coverage. | Unsaved edits can disappear on reload. Candidate history, durable proposal links, full selection recovery and real device acceptance remain open. |
+| M5 · Reasoning, retrieval and MCP | [Five reasoning workflows](../apps/processor/src/worldbuilder.ts), lexical canon reads, [index reconstruction](testing.md#canon-index-fixture) and signed [MCP delegation](worldbuilder/api.md#scoped-mcp-delegation) for reads and drafts. | Verify the intended MCP build and client, deployed index recovery and human-scored model quality. Canon semantic ranking and the independent inference proxy are opt-in. |
+| M6–7 · Stories and outcomes | Private pinned sessions, versioned turns and [durable jobs](worldbuilder/api.md#durable-creative-generations). [Browser tests](../apps/ui/browser/worldbuilder.spec.js) cover resume, reconciliation, two independent approvals, publication and scoped search, plus branch origin. | Repeat with actual users and model output. Verify long-running continuity, privacy and the published outcome in the recovered deployment. |
+| M8 · Recovery and cutover | Restore, mesh, monitoring and [versioned storage migration](storage.md) have disposable tests and selected historical rehearsals. Application and backup defaults retain MinIO. | Production resilience, SeaweedFS cutover and off-host recovery remain open. Source data and rollback paths stay intact. |
+
+Application modules and CI use Go 1.27.3. Node images use 26.12.1. The inference
+JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
 
 ## Outstanding work
 
-| Area | Required next evidence |
+### Work that can proceed without cluster access
+
+**Implemented locally · Journey 4.** Ask can focus on an entity outside the
+500-record overview. Users can follow named incoming and outgoing edges, inspect
+the published evidence and return from Explore to the same answer, entity and
+page. The [workspace](worldbuilder/experience.md#behavioral-acceptance-journeys)
+uses common English cues and scoped citations. Ambiguity offers a choice or search.
+The graph shows direct relationships of all types. Filtering by the requested
+predicate or entity type and testing with real model output remain open.
+Selection survives polling and section changes while mounted. Reload resets it.
+
+1. **Next · Show consequences before saving (Journey 3).** Start with the
+   [Aldric survival example](worldbuilder/experience.md#journey-3--propose-a-consequential-change).
+   Confirm the user intends a change. Extend the [working draft](../apps/ui/src/WorldDraftArtifact.jsx)
+   to compare each edited record with published canon at the original revision.
+   Keep the existing comparison against the generated draft. Follow scoped
+   references to death, succession, burial and chronology records and link the
+   evidence. Show missing context explicitly. The preview must work without
+   writing a proposal or calling a model.
+
+   After an explicit save, check the preview against `GET /api/worlds/{world}/changes/{id}/diff`
+   at the proposal’s base revision. Distinguish server rule failures from
+   [advisory findings](worldbuilder/api.md#advisory-consistency-and-proposal-review).
+   Verify that edits recompute the comparison, stale submissions preserve the
+   working copy and returning from review restores the originating answer.
+   Preserve the world’s publication policy.
+2. **Then · Preserve candidate history (Journeys 2 and 6).** Define who can
+   read each version and how an explicit save links a stable answer ID to a
+   proposal. Cover reload, lost acknowledgements, account changes and private
+   story isolation without repeating inference. Include migrations, backup seed,
+   logical checksums and physical restore inventory for any new tables.
+
+### Restore service and verify the release
+
+1. **Manual repair by the cluster operator.** Check console access, power and disk on
+   [`yggdrasil`, the physical Chromebook](recovery.md#physical-control-plane-recovery).
+   Check the expired workstation SSH certificate separately. Verify API/etcd
+   readiness and renewed node leases. Check `helheim` and `alfheim`
+   through their [Proxmox hosts](infrastructure.md#hosts). Keep `midgard` cordoned.
+2. **Prove database recovery.** Inspect `app-db-rw` EndpointSlices, CNPG and Longhorn
+   engine and replica state. Require confirmed power-off or fencing before any
+   [forced writer relocation](recovery.md#database-pod-stranded-on-an-unavailable-worker).
+   Confirm a serving writer and verify schema 10 and grants through local `psql`.
+   Check WAL archiving and take a fresh backup.
+   [Restore in isolation](recovery.md#database-and-identity-restore) and compare all
+   tables, immutable history, permissions and sequences.
+3. **Trace the 503s.** Check Flux controller leases, Istio chart access and live
+   hostname selectors against effective Helm values. Match published digests to
+   OCI sources and HelmReleases in `flux-system`, then to running images and ready
+   endpoints in `homelab`. Inspect `homelab-external`, app logs and the Gateway's
+   `mcp-oauth` provider. Compare DNS, WAN and private Gateway TLS. Require a normal-DNS
+   [public check](operations.md#public-connectivity) with `attempts[].ok` true,
+   including anonymous and forged-header refusal.
+4. **Verify MCP separately.** The [GHCR overlay](../helm/bootstrap/flux-apps/values-ghcr.yaml)
+   pins the chart whose tag matches public discovery. Publishing the app alone
+   cannot advance that pin. Check the installed parent and child. Test the candidate
+   in isolation for identity enforcement and exact document uploads and reads
+   before promoting a reviewed tag through Flux. Verify the discovery version and
+   native consent. Exercise `initialize`, tool listing, document reads and scoped
+   draft retries on both transports. Keep approval, publication and private stories
+   inaccessible to MCP.
+5. **Run one deployed story end to end.** Verify [outside-domain sign-in](authentication.md#google-configuration)
+   and unregistered refusal. Use distinct Reader, Author and Administrator accounts.
+   Start with a Reader suggestion and independent review without AI. Check refusal
+   after a stale revision or revoked access. Take a private story outcome through
+   review to one searchable revision. Check original story privacy and pins,
+   branch origin, browser and MCP citations, and index reconstruction from PostgreSQL.
+
+### Follow-up acceptance and separate rollouts
+
+| Area | Evidence still needed |
 | --- | --- |
-| Estate health and connectivity | Check the [physical control plane](recovery.md#physical-control-plane-recovery) and restore API access. Verify the physical state of `helheim` and `alfheim` and restore connectivity. Keep `midgard` cordoned. Confirm working node leases, app and database endpoints, Longhorn replicas and backup coverage. Verify Istio chart access, resource metrics and the separate public/private TLS observations. Follow the [stranded writer procedure](recovery.md#database-pod-stranded-on-an-unavailable-worker) before any forced relocation. |
-| Current source release | Match the latest `main` publication digests to the OCI sources, Helm revisions and ready Service endpoints. Verify the public manifest version and OAuth routes. Confirm the live hostname selectors match intended placement after recovery. Recheck authenticated browser and MCP functionality. |
-| Identity and real-user experience | Production Google outside-domain login, registered/unregistered refusal, distinct actual Authors/Readers/Administrators, private-story isolation and governed outcomes. Single-operator or fixture acceptance is insufficient. |
-| Product journeys | Real-model Ask/Create/consequence quality, focused graph answers, complete task return/selection continuity, durable candidate versions/task links and representative large-world performance. See [experience](worldbuilder/experience.md). |
-| Devices | Real Android install/window, keyboard/dictation/TalkBack, update/offline/replay and account isolation. iOS follows later. |
-| Inference | Local proxy/cache rollout and rollback, actual monitoring/alerts, AWS access/allowance eligibility, current EU tariffs, certificate renewal/revocation and both paid-model quality suites before activation. |
-| Canon features / MCP | Live semantic profile/route/quality/index reconstruction, branch workflows and the newer MCP payload-preservation candidate rollout. Verify actual client/catalog and artifact independently. |
-| Storage | Freeze all writers/expiry, fresh consistent reference export, complete all-version copy/map verification, historical application reads, coordinated Flux cutover, fresh target-backed restores and off-host SeaweedFS metadata/volume backups. The tool has no live incremental tail-sync implementation. |
-| Operations and recovery | Production Velero coverage, recurring backups, Prometheus PVC/history/discovery, current mesh/identity/certificate checks, power-loss recovery and review/cleanup of owned restore clones/PVCs. Discover ownership before removal. |
-| External inventory | Establish any external Cassandra consumers/data; absence locally does not authorize retirement. |
+| Product | [Score real answers and stories](../evals/worldbuilder/README.md) for support, uncertainty, consequences and continuity. Measure large-world latency and lock contention. Verify Android install, window, keyboard, dictation, TalkBack, update, offline replay and account isolation. iOS follows Android. |
+| Operations | Check mesh identities, certificates, resource metrics, recurring backups, production Velero restores, Prometheus discovery, PVC and retained history. Exercise power-loss recovery. Establish ownership before cleaning up old recovery clones or PVCs. |
+| Inference and search | Test the [local proxy](inference.md), persistent cache, rollback and alerts. Its local profile has no monetary or daily quota. Verify semantic route, model profile, index rebuild and real corpus quality separately from document embeddings. Keep paid routing off pending AWS access, allowance, EU pricing, certificate renewal/revocation, ledger recovery and both model suites under the shared $100 UTC-month cap. Never fall back to paid inference. |
+| Storage and Minecraft | Resolve power and memory limits on `svartalfheim` before bulk writes. Reconcile the [incomplete offload](#minecraft-storage-offload-attempt) with the VM and private manifests. For [SeaweedFS 4.51](storage.md#ordered-migration-gates), freeze writers and expiry throughout final reference export, all-version copy and map verification. Prove historical reads, coordinated Flux cutover, new target-backed restores and off-host metadata and volume backups. There is no live tail sync. |
+| Documents and legacy systems | Preserve authenticated document delivery and verify retrieval with the private gold set. [Document import](documents.md#remaining-product-requirements) must create reviewed proposals. PDF/OCR and Office extraction are later extensions. Any external Cassandra retirement requires verified export, restore and separate authorization. |
 
 ## Retained acceptance ledger
 
@@ -54,7 +121,12 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
-| 27 Dec 2026 review of [main 994c047](https://github.com/labiraus/homelab/commit/994c04768bc885e3c5929f65cfc97efec83f3424) | The [first UI run](https://github.com/labiraus/homelab/actions/runs/51990573591) failed on a GitHub 503 during Envoy CRD download. [Helm](https://github.com/labiraus/homelab/actions/runs/51990573555) and all six subsequent app runs passed. Their logs show image and chart pushes including [UI](https://github.com/labiraus/homelab/actions/runs/51992105417) and [MCP](https://github.com/labiraus/homelab/actions/runs/51992151342). Local retry tests passed and disposable Kubernetes 1.37 accepted 524 resources against 79 CRDs. |
+| 27 Dec 2026 public CI at `d182d8a` | [Hosted validation](https://github.com/labiraus/homelab/actions/runs/52132602518/job/161202736992) passed classifier tests and failed availability at 15:47 UTC. `attempts[0].ok` was false. MCP discovery served `0.0.0-uat.38179885575` with HTTP 200. OAuth issuer discovery returned 503 (`no_healthy_upstream`), as did anonymous and forged-header probes on `/mcp`, `/sse`, `/messages` and `/message`. No authenticated test. |
+| 27 Dec 2026 release configuration at `d182d8a` | Local GHCR values merge, package and render of `flux-apps` with synthetic registry input produced an exact [MCP tag](../helm/bootstrap/flux-apps/templates/mcp.yaml) matching discovery. UI, external, orchestrator and processor track `uat`. The [post-publication check](../.github/workflows/public-endpoints.yml) expects the App MCP run's new version even while the pin remains in place. The installed parent values, reconciliation and cause of the 503s remain unverified. |
+| 27 Dec 2026 local Worldbuilder changes based on `d182d8a` | Production build, 105 component tests, 39 [workspace journeys](../apps/ui/browser/workspace.spec.js) and 12 PWA cases passed. Ten relationship journeys cover 320, 390, 768, 1024 and 1440 CSS pixels in both themes. They check source inspection, keyboard traversal, refresh and return to the original answer without another generation. These use fixture replies. The baseline also passed 15 validation tests. |
+| 27 Dec 2026 disposable API and database | The [PostgreSQL harness](testing.md#real-browser-and-canon-database) passed migrations 001–010, role isolation, all three Worldbuilder Chromium flows including manual relationship search and evidence inspection, concurrent access during simulated inference, logical restore checksums, browser consent and restored OAuth grant revocation. [Relationship tests](../apps/external/worldbuilder/connections_test.go) cover the 500-record boundary, labels at an older revision, pagination, timeline, time and nonmember refusal. Separate OpenSearch and JetStream integrations were skipped. |
+| 27 Dec 2026 MCP test isolation | [TestMain](../apps/mcp/main_test.go) initializes handler metrics once. The [initialize transport test](../apps/mcp/transport_test.go) passed in isolation and the full MCP suite passed three shuffled runs with the race detector. This changes only test setup. |
+| 27 Dec 2026 review of [main 994c047](https://github.com/labiraus/homelab/commit/994c04768bc885e3c5929f65cfc97efec83f3424) | The [first UI run](https://github.com/labiraus/homelab/actions/runs/51990573591) failed on a GitHub 503 during Envoy CRD download. [Helm](https://github.com/labiraus/homelab/actions/runs/51990573555) and all six subsequent app runs passed. Their logs show image and chart pushes including [UI](https://github.com/labiraus/homelab/actions/runs/51992105417), [MCP](https://github.com/labiraus/homelab/actions/runs/51992151342) and [inference including its credential helper](https://github.com/labiraus/homelab/actions/runs/51992142048/job/160762444859). Local retry tests passed and disposable Kubernetes 1.37 accepted 524 resources against 79 CRDs. |
 | 27 Dec 2026 public availability | Five [public validation](https://github.com/labiraus/homelab/actions/runs/51993096432) runs on 26 Dec recorded 50 failed attempts. OAuth issuer discovery and all four transport paths returned 503. On 27 Dec DNS matched the observed WAN. Verified TLS over DNS, the WAN override and the private Gateway yielded the same issuer 503 with `no healthy upstream`. All three served MCP `0.0.0-uat.38179885575`, older than the published `0.0.0-uat.51992151342`. |
 | 27 Dec 2026 control plane | API readiness and SSH to `yggdrasil` timed out. Flux, Helm, app logs and database forwarding could not be verified. No SQL session or authenticated MCP test. The local SSH certificate separately expired on 10 November. The previous worker and storage observations need rechecking. |
 | 26 Dec 2026 live cluster before deployment | `yggdrasil`, `jotunheim` and `niflheim` were Ready. Last lease renewals were 19 November for `helheim` and 26 November for `alfheim`. The UI, external and orchestrator Deployments were pinned to `helheim` in live managed fields, absent from effective Helm selectors. No ready endpoints for those services or processor. MCP and OAuth proxy had ready endpoints. No authenticated acceptance. |
@@ -141,22 +213,22 @@ the attempt's unfinished multipart upload was aborted and the manifest explicitl
 marked incomplete. Temporary credential copies from that attempt were removed
 from both hosts.
 
-The user subsequently requested continued retries despite the known power
-constraint. At **20:31 UTC**, a serial retry began using independent **8 MiB S3
-objects**, per-part full readback checks, archive reconstruction manifests and
-10–60 second backoff after service/transport failures. By **21:41 UTC**, five
-archives totaling **8,706,062,671 bytes** had passed all part readbacks and tar
-validation and been removed locally, in addition to the earlier small unchunked
-archive. Free VM space increased to approximately **12 GiB**. The next ATM11
-archive was uploading. The full scope inventory records **15 original archives
-totaling 67,743,612,723 bytes and four inactive profiles**; not all are moved yet.
-This retry remains in progress, not completed cleanup. Its private runner/log and
-checkpoint are under `/home/ubuntu/minecraft-offload-20261105/` on `nidavellir`,
-with source under ignored `.local/minecraft-offload-20261105/`; its S3 subprefix is
-`nidavellir/offload-20261105/chunked/`. The credential copy is restricted to the
-private task directory and is removed on completion. The active world is excluded.
+The authorized serial retry used **8 MiB** objects, per-part readback and
+reconstruction manifests under `nidavellir/offload-20261105/chunked/`. Its
+checkpoint was on `nidavellir` under `/home/ubuntu/minecraft-offload-20261105/`.
+The active world was excluded.
 
-## Latest recovery observation
+On **27 December 2026**, review of the two retained private reports against the
+original scope (15 archives totaling 67,743,612,723 bytes and four inactive profiles)
+found **11 archives recorded as verified and removed locally**. The chunked report
+accounts for ten of them totaling 27,290,567,256 bytes. The unreadable ATM11 archive
+was retained. The reports cover neither the other three archives nor any inactive
+profile. Both reports mark the transfer incomplete. Current VM space, runner
+state, credential cleanup and S3 contents were not checked. Reconcile the private
+[offload manifests](minecraft.md#offloading-inactive-profiles) before any further
+transfer or profile switch.
+
+## October 2026 recovery and schema upgrade
 
 On **27 October 2026, 09:42 UTC**, following the user's reboot of both Proxmox
 hosts, all five intended online Kubernetes nodes were Ready. API/etcd readyz
