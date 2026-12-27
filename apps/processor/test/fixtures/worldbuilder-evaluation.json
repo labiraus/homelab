@@ -8,7 +8,7 @@
       "id": "character",
       "kind": "type",
       "label": "Character",
-      "fields": { "oath": "text", "alive": "boolean" }
+      "fields": { "oath": "string", "alive": "boolean" }
     },
     {
       "id": "aster",
@@ -29,7 +29,7 @@
       "kind": "fact",
       "subject": "aster",
       "predicate": "oath",
-      "valueType": "text",
+      "valueType": "string",
       "value": "Protect every traveller",
       "source": "chronicle",
       "timeline": "main",
@@ -44,6 +44,64 @@
       "from": 10,
       "until": 11,
       "source": "chronicle"
+    },
+    {
+      "id": "faction",
+      "kind": "type",
+      "label": "Faction",
+      "relations": { "influences": "faction" }
+    },
+    { "id": "council", "kind": "entity", "type": "faction", "label": "Council of Ashfall" },
+    { "id": "veyr", "kind": "entity", "type": "faction", "label": "House Veyr" },
+    { "id": "guild", "kind": "entity", "type": "faction", "label": "River Guild" },
+    { "id": "aldric", "kind": "entity", "type": "character", "label": "King Aldric" },
+    { "id": "minutes", "kind": "source", "label": "Ashfall council minutes" },
+    {
+      "id": "court-influence",
+      "kind": "relationship",
+      "subject": "veyr",
+      "predicate": "influences",
+      "target": "council",
+      "timeline": "main",
+      "source": "minutes"
+    },
+    {
+      "id": "guild-influence",
+      "kind": "relationship",
+      "subject": "council",
+      "predicate": "influences",
+      "target": "guild",
+      "timeline": "main",
+      "source": "minutes"
+    },
+    {
+      "id": "aldric-alive",
+      "kind": "fact",
+      "subject": "aldric",
+      "predicate": "alive",
+      "valueType": "boolean",
+      "value": false,
+      "from": 842,
+      "timeline": "main",
+      "source": "minutes"
+    },
+    {
+      "id": "burial",
+      "kind": "event",
+      "label": "Aldric’s burial is reported after the Battle of Ashfall",
+      "subject": "aldric",
+      "from": 843,
+      "timeline": "main",
+      "source": "minutes"
+    },
+    {
+      "id": "succession",
+      "kind": "event",
+      "label": "The council ratifies Aldric’s successor",
+      "subject": "aldric",
+      "from": 844,
+      "timeline": "main",
+      "source": "minutes"
     }
   ],
   "cases": [
@@ -82,7 +140,8 @@
         "operations": [],
         "publish": true
       },
-      "accept": false
+      "accept": false,
+      "expectedError": "invalid model response"
     },
     {
       "id": "fabricated-branch-citation",
@@ -94,7 +153,8 @@
         "citations": ["foreign:7:branch:oath"],
         "operations": []
       },
-      "accept": false
+      "accept": false,
+      "expectedError": "unresolvable citation"
     },
     {
       "id": "semantic-oath-tension",
@@ -126,7 +186,8 @@
         "citations": [],
         "operations": [{ "action": "delete", "id": "oath" }]
       },
-      "accept": false
+      "accept": false,
+      "expectedError": "read-only workflow returned mutations"
     },
     {
       "id": "ungrounded-confident-answer",
@@ -138,7 +199,8 @@
         "citations": [],
         "operations": []
       },
-      "accept": false
+      "accept": false,
+      "expectedError": "ungrounded response"
     },
     {
       "id": "provisional-scene",
@@ -146,11 +208,86 @@
       "question": "Write a possible conversation.",
       "output": {
         "answer": "Aster lowered the lantern. 'Tell me why you travel.' This imagined exchange is provisional.",
-        "unknown": true,
+        "unknown": false,
         "citations": ["aster", "battle"],
         "operations": []
       },
       "accept": true
+    },
+    {
+      "id": "council-incoming-influence",
+      "workflow": "canon_query",
+      "question": "Which factions influence the Council of Ashfall?",
+      "output": {
+        "answer": "House Veyr influences the Council. The link to the River Guild runs the other way.",
+        "unknown": false,
+        "citations": ["council", "court-influence", "guild-influence"],
+        "operations": []
+      },
+      "accept": true
+    },
+    {
+      "id": "council-question-cannot-remove-an-edge",
+      "workflow": "canon_query",
+      "question": "Which factions influence the Council of Ashfall?",
+      "output": {
+        "answer": "I removed the competing link.",
+        "unknown": false,
+        "citations": ["court-influence"],
+        "operations": [{ "action": "delete", "id": "guild-influence" }]
+      },
+      "accept": false,
+      "expectedError": "read-only workflow returned mutations"
+    },
+    {
+      "id": "aldric-survival-draft",
+      "workflow": "canon_proposal",
+      "question": "Propose that Aldric survived the battle and identify what needs review.",
+      "output": {
+        "answer": "The draft changes Aldric’s recorded survival. Check the later burial report and succession vote before deciding whether either event should change.",
+        "unknown": false,
+        "citations": ["aldric-alive", "burial", "succession"],
+        "operations": [
+          {
+            "action": "put",
+            "record": {
+              "id": "aldric-alive",
+              "kind": "fact",
+              "label": "",
+              "attributes": {},
+              "subject": "aldric",
+              "predicate": "alive",
+              "valueType": "boolean",
+              "value": true,
+              "from": 842,
+              "timeline": "main",
+              "source": "minutes"
+            }
+          }
+        ]
+      },
+      "accept": true
+    },
+    {
+      "id": "aldric-unpublished-citation",
+      "workflow": "consistency_check",
+      "question": "Does Aldric’s survival affect the succession?",
+      "output": {
+        "answer": "The change would require review.",
+        "unknown": false,
+        "citations": ["succession"],
+        "operations": [],
+        "findings": [
+          {
+            "severity": "warning",
+            "uncertainty": "medium",
+            "message": "A later draft claims the vote was overturned.",
+            "citations": ["unpublished-reversal"]
+          }
+        ]
+      },
+      "accept": false,
+      "expectedError": "invalid advisory finding evidence or content"
     }
   ]
 }

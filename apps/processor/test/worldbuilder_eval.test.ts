@@ -52,6 +52,19 @@ for (const sample of fixture.cases)
     if (sample.accept) {
       const result = await run();
       assert.equal(result.answer, output.answer);
+      assert.equal(result.unknown, output.unknown);
       assert.equal(result.model, "offline-scripted-fixture");
-    } else await assert.rejects(run);
+      assert.deepEqual(result.citations, output.citations);
+      assert.deepEqual(result.findings, output.findings);
+      assert.deepEqual(
+        result.operations,
+        output.operations.map((op: { id?: string; record?: { id: string } }) => ({
+          ...op,
+          id: op.id ?? op.record?.id,
+        })),
+      );
+    } else {
+      assert.ok(sample.expectedError);
+      await assert.rejects(run, { message: sample.expectedError });
+    }
   });
