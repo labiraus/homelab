@@ -6,10 +6,12 @@ and preview changes alongside another reader. Next, [verify recovery on real
 devices](#work-that-can-proceed-without-cluster-access) and check the deployed
 journeys with separate accounts.
 
-**Partial rollout.** The database writer is serving, WAL archiving is healthy and
-CNPG completed a new backup. The UI and MCP have reconciled. Failed Longhorn
-and NATS upgrades still block the API and processor updates. [Restore the remaining
-worker and verify the release](#restore-service-and-verify-the-release).
+**Release and recovery.** All 40 HelmReleases reconciled. The UI,
+API, processor and MCP are serving. Pomerium now handles Google login and
+native MCP OAuth with PostgreSQL storage. Google sign-in succeeded. Each
+native client needs [fresh registration and consent](authentication.md#rollout-and-rollback).
+The [remaining checks](#restore-service-and-verify-the-release) include a
+real client session, an isolated restore and planned server restarts.
 
 **Proposed release milestone** — Restore a fresh backup in isolation, then demonstrate
 that two people can propose, review and publish a change in Worldbuilder and read
@@ -66,27 +68,27 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
 
 ### Restore service and verify the release
 
-1. **Recover the remaining worker.** The API is reachable. `yggdrasil`,
-   `helheim`, `jotunheim` and `niflheim` reported Ready. Check `alfheim` through
-   its [Proxmox host](infrastructure.md#hosts) and verify renewed heartbeats.
-   Keep `midgard` cordoned. Check Prometheus and embeddings after recovery.
-2. **Verify database recoverability.** Check schema 10 with the dedicated
-   roles. Preserve [writer fencing](recovery.md#database-pod-stranded-on-an-unavailable-worker)
-   before any forced relocation. A completed backup still needs a restore.
+1. **Monitor the recovered worker.** Check [node 2's watchdog](../runbooks/troubleshooting.md#network-instability)
+   against kernel carrier changes and Corosync membership. Verify renewed
+   `alfheim` leases and storage readiness after each maintenance step. Keep
+   `midgard` cordoned until it is reachable. Monitor host memory and investigate
+   the earlier [control-plane outage](recovery.md#physical-control-plane-recovery).
+2. **Prove database recoverability.** Keep the [writer fencing rule](recovery.md#database-pod-stranded-on-an-unavailable-worker)
+   for any forced relocation. Use schema 10 and the current grants as the baseline.
    [Restore in isolation](recovery.md#database-and-identity-restore) and compare all
    tables, immutable history, permissions and sequences.
-3. **Complete host maintenance.** Restore Proxmox quorum headroom before a
-   rolling PVE upgrade or reboot. Verify the matching NVIDIA 580-open module
+3. **Complete host maintenance.** Require full Proxmox membership before
+   restarting any host. Install the matching NVIDIA 580-open module
    for the new kernel on `helheim` before rebooting it. Check the [worker
    recovery gates](recovery.md#node-local-cni-and-longhorn-recovery), plan
    maintenance for the single database writer, then update Kubernetes and the
    remaining mesh proxies in supported order. Verify one host at a time.
    Keep [volume engine updates](recovery.md#longhorn-and-nats-release-recovery)
    separate from the Longhorn manager upgrade.
-4. **Switch authentication and verify MCP.** Confirm the dedicated database,
-   CA and private issuer policy before [activating Pomerium](authentication.md#rollout-and-rollback).
-   Verify Google login and logout, then re-register each native client and
-   test that the previous credentials fail.
+4. **Verify native consent and tools.** [Reconnect each client](authentication.md#rollout-and-rollback)
+   and check refusal of prior tokens, cross-account access, logout and
+   revocation. Verify an authorized same-origin browser write and session
+   persistence through a proxy replacement.
    The [GHCR overlay](../helm/bootstrap/flux-apps/values-ghcr.yaml)
    pins a release that passed [isolated checks](operations.md#check-an-mcp-release-candidate)
    and public discovery. Keep that pin until another candidate passes. With
@@ -119,14 +121,16 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
-| 27 Dec 2026 host maintenance | OS packages updated and package audits passed on `yggdrasil`, `svartalfheim`, `nidavellir`, `jotunheim`, `niflheim`, `helheim` and Proxmox nodes 1, 3 and 4. All nine requested reboots. Proxmox had three of four votes and needed all three. PVE, Ceph, quorum and ZFS changes remain pending. SSH timed out on node 2 and `alfheim`. Cordoned `midgard` refused SSH. Kubernetes packages remain held. The proposed NVIDIA upgrade would remove the running kernel's driver. |
+| 27 Dec 2026 host maintenance | OS packages updated and package audits passed on `yggdrasil`, `svartalfheim`, `nidavellir`, all four VM workers and all four Proxmox hosts. Reboots remain pending. Cordoned `midgard` refused SSH. Kubernetes packages remain held. The proposed NVIDIA upgrade would remove the running kernel's driver on `helheim`. |
+| 27 Dec 2026 node 2 | Following the physical reboot VM 3102 started automatically. The prior boot logged Intel hardware unit hangs. The deployed watchdog then reset `nic0` on failed gateway checks despite successful probes through `vmbr0`. Installed the [bridge-aware script](../scripts/network-watch.sh), restored the timer and turned off TSO and GSO for this boot. Recheck carrier and driver logs over a longer interval. |
+| 27 Dec 2026 cluster recovery | [Istio and Longhorn](https://github.com/labiraus/homelab/actions/runs/52162472842) reconciled at 1.31.6 and 1.13.1. A temporary stable API setting restored sidecar admission before the matching charts arrived. MetalLB 0.16.2 succeeded on retry. All four workers had current managers and CSI Pods, 12 attached volumes were healthy with 24 read-write replicas, and Prometheus was ready. The PVC-backed embeddings Pod returned 1,024 finite coordinates before and after retiring the temporary Pod. Volume engines remain a separate upgrade. |
 | 27 Dec 2026 storage and queues | [Longhorn 1.12.2 and NATS 2.15.4](https://github.com/labiraus/homelab/actions/runs/52156911313) reconciled after clearing stale manager and CSI deletion blockers on `alfheim`. Its two attachments were retained. Verified three current managers and CSI Pods, ten healthy attached volumes and 20 read-write replicas. The [single-path exclusion](recovery.md#node-local-cni-and-longhorn-recovery) and release of one unused multipath mapping restored Redis 8.10.3. NATS had three members and four replicated streams without lag. Both private backup bucket listings passed after Pi patching. CNPG still uses MinIO. |
 | 27 Dec 2026 database upgrade | The [controller rollout](https://github.com/labiraus/homelab/actions/runs/52157830970) installed CNPG 1.30.2. The single writer paused twice during the manager and database updates. PostgreSQL 16.15 recovered on `helheim` with a ready write endpoint and WAL archiving. CNPG applied the dedicated Pomerium database. Local psql verified TLS, role restrictions and app database refusal, then revoked and rechecked public database and schema privileges. |
 | 27 Dec 2026 Pomerium preparation | Created both [new Secrets](secrets.md#pomerium-credentials) after verifying the database certificate. The [network-isolated fixture](testing.md#pomerium-browser-and-native-oauth) passed Chromium OIDC, consent, registration, PKCE, rotation, replay refusal, revocation, proxy restart and logout with Pomerium v0.34.4 and PostgreSQL over verified TLS. The 35 chart combinations, composed overlays, installed CRD schema checks and disposable PostgreSQL restore passed. A second sign-in for `/sw.js` during the first login also preserved the original callback. |
-| 27 Dec 2026 Pomerium delivery | [Helm](https://github.com/labiraus/homelab/actions/runs/52153874549) and [external](https://github.com/labiraus/homelab/actions/runs/52153874478) published `5c0236d`. Flux installed the three parent charts and proxy chart. Once the DENY policy propagated, all four raw issuer probes returned 403 and all ten public transport probes returned 401. Flux fetched external `0.0.0-uat.52153874478` but the serving pod remained on `42591329574`. At 18:54 UTC Longhorn and NATS upgrades were still failing. PostgreSQL had the desired setting but no Pomerium database or role. Browser login remains on oauth2-proxy and native issuance remains local until [cutover](authentication.md#rollout-and-rollback). Google completion and real client re-registration remain open. |
-| 27 Dec 2026 Google callback | Two callbacks at 17:58 UTC failed CSRF checks during overlapping redirects. Flux installed [the cookie fix](https://github.com/labiraus/homelab/actions/runs/52149233831). Four concurrent login starts retained distinct secure cookies. Actual Google completion remains unverified. |
+| 27 Dec 2026 Pomerium delivery | Flux reconciled the [browser proxy](https://github.com/labiraus/homelab/actions/runs/52163680766) and [native provider](https://github.com/labiraus/homelab/actions/runs/52165587782) on every serving endpoint. Local psql verified seven Data Broker tables and live TLS connections. The operator confirmed Google sign-in. A pre-switch test registration changed from `invalid_grant` to `invalid_client` on the same empty grant request. Fresh registration returned 201. All four direct issuer paths returned 403. Discovery, the anonymous status check and all ten anonymous or forged transport checks passed through public DNS. Authenticated tool use and rejection of a previously issued real token remain unverified. |
+| 27 Dec 2026 Google callback | Two pre-switch callbacks failed CSRF checks at 17:58 UTC. Flux installed the [legacy cookie fix](https://github.com/labiraus/homelab/actions/runs/52149233831). After cutover, the root, legacy login start and HTML status routes followed Pomerium to Google with the expected callback and state. |
 | 27 Dec 2026 UI delivery | [UI publication](https://github.com/labiraus/homelab/actions/runs/52141540457) matched `e56b044` in GHCR. The [release check](../scripts/validation/app_release.py) matched both full digests through Flux and the serving Pod before and after testing. All 22 served files matched the published image. All 53 Chromium workspace cases passed against those files with simulated APIs. |
-| 27 Dec 2026 API and processor | GHCR chart annotations and image labels matched [external](https://github.com/labiraus/homelab/actions/runs/52141540473) at `e56b044` and [processor](https://github.com/labiraus/homelab/actions/runs/52139892557) at `6bd3948`. Flux fetched both chart digests. The HelmReleases reported `DependencyNotReady` through PostgreSQL and NATS respectively. Earlier images still served traffic. |
+| 27 Dec 2026 API and processor | The [release verifier](../scripts/validation/app_release.py) matched Flux, deployed chart and live image digests for [external](https://github.com/labiraus/homelab/actions/runs/52157831008), [processor](https://github.com/labiraus/homelab/actions/runs/52150814055) and [orchestrator](https://github.com/labiraus/homelab/actions/runs/52157831020). The processor snapshot passed after the stale endpoint on `alfheim` cleared. |
 | 27 Dec 2026 MCP delivery | [MCP](https://github.com/labiraus/homelab/actions/runs/52145293133) from `7bedba0` uses the official Go SDK v1.9.1. The [Go client tests](../apps/mcp/sdk_test.go) covered sessionless 2026-07-28 calls, signed dates and document subscriptions. The [isolated image](operations.md#check-an-mcp-release-candidate) passed identity refusal, tool listing and exact text and binary round trips on 2026-07-28, 2025-11-25 and 2024-11-05. After [Helm publication](https://github.com/labiraus/homelab/actions/runs/52146939253), Flux, Helm and the one ready backend matched the [promoted chart and image digests](https://github.com/labiraus/homelab/commit/7f54480920ccae1e4a552a06cbac45d9410bd0e6). Signing and real-client consent remain unverified. |
 | 27 Dec 2026 public checks | The [15:47 UTC failure](https://github.com/labiraus/homelab/actions/runs/52132602518) had issuer and transport 503s. The [post-build check](https://github.com/labiraus/homelab/actions/runs/52146774289) saw the previous pin before Helm finished. [After promotion](https://github.com/labiraus/homelab/actions/runs/52148499601), hosted and local probes passed for `0.0.0-uat.52145293133`. Public discovery advertised all five revisions with 2026-07-28 first. Locally all ten anonymous and forged-header transport probes returned 401, including [stateless resource reads](../scripts/validation/public-endpoints.py). The configured Codex client was signed out. |
 | 27 Dec 2026 operator checks | CNPG reported WAL archiving and backup `app-db-daily-20261227030000` completed at 16:47 UTC. Through [local psql](secrets.md#generated-local-secrets), a read-only transaction confirmed the primary and 22 canon tables. External could read 22 and relay four. Neither owned tables or had UPDATE, DELETE or TRUNCATE on revisions, established accounts or audit. The bootstrap login lacked schema usage. On 16.15, the external and relay roles read schema 10, and the MCP role reported auth schema 1 without canon usage. Physical restore remains open. |
