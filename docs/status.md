@@ -6,11 +6,10 @@ and preview changes alongside another reader. Next, [verify recovery on real
 devices](#work-that-can-proceed-without-cluster-access) and check the deployed
 journeys with separate accounts.
 
-**Release blocked on manual cluster repair.** On 26 December the database writer
-had no serving endpoint and CNPG reported its last successful backup on 19 November.
-On 27 December the Kubernetes API timed out and hosted OAuth and MCP checks
-returned 503. The [recovery and verification sequence](#restore-service-and-verify-the-release)
-resumes with the operator. Local work below has not been deployed.
+**Partial rollout.** The database writer is serving, WAL archiving is healthy and
+CNPG completed a new backup. The UI and MCP have reconciled. Failed Longhorn
+and NATS upgrades still block the API and processor updates. [Restore the remaining
+worker and verify the release](#restore-service-and-verify-the-release).
 
 **Proposed release milestone** — Restore a fresh backup in isolation, then demonstrate
 that two people can propose, review and publish a change in Worldbuilder and read
@@ -26,10 +25,10 @@ a published artifact and a working deployment answer different questions.
 
 | Plan | What exists | What remains open |
 | --- | --- | --- |
-| M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–010 and dedicated roles](../sql/worldbuilder/README.md). Production reached schema 10 in October. | Verify the recovered writer, grants, fresh backup and restore. Inventory any external Cassandra consumers before considering retirement. |
+| M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–010 and dedicated roles](../sql/worldbuilder/README.md). Production reached schema 10 in October. | Confirm schema 10 with the dedicated roles and restore the fresh backup in isolation. Inventory any external Cassandra consumers before considering retirement. |
 | M2–3 · Canon and governance | [Typed records](../apps/external/worldbuilder/domain.go), exact fictional time, calendars, reviewed snapshot branches and immutable accounts. [Publication](../apps/external/worldbuilder/store.go) validates and commits the revision, projection, audit and outbox atomically. | Exercise the current Author/Reader and Administrator policy with distinct people. Older operator self-review predates this policy. |
 | M4 · Workspace and editor | Manual editing, history, [draft previews](worldbuilder/api.md#draft-comparison), review and search work without AI. Shared threads retain final answers. [Device storage](worldbuilder/experience.md#device-lifecycle) can retain working versions, graph selections and proposal receipts. | Edits that users have not explicitly kept can disappear on reload. Automatic sync of kept versions and testing on real phones remain open. |
-| M5 · Reasoning, retrieval and MCP | [Five reasoning workflows](../apps/processor/src/worldbuilder.ts), lexical canon reads, [index reconstruction](testing.md#canon-index-fixture) and signed [MCP delegation](worldbuilder/api.md#scoped-mcp-delegation) for reads and drafts. | Verify the intended MCP build and client, deployed index recovery and human-scored model quality. Canon semantic ranking and the independent inference proxy are opt-in. |
+| M5 · Reasoning, retrieval and MCP | [Five reasoning workflows](../apps/processor/src/worldbuilder.ts), lexical canon reads, [index reconstruction](testing.md#canon-index-fixture) and signed [MCP delegation](worldbuilder/api.md#scoped-mcp-delegation) for reads and drafts. | Verify native consent and scoped calls with the actual client, deployed index recovery and human-scored model quality. Canon semantic ranking and the independent inference proxy are opt-in. |
 | M6–7 · Stories and outcomes | Private pinned sessions, versioned turns and [durable jobs](worldbuilder/api.md#durable-creative-generations). [Browser tests](../apps/ui/browser/worldbuilder.spec.js) cover resume, reconciliation, two independent approvals, publication and scoped search, plus branch origin. | Repeat with actual users and model output. Verify long-running continuity, privacy and the published outcome in the recovered deployment. |
 | M8 · Recovery and cutover | Restore, mesh, monitoring and [versioned storage migration](storage.md) have disposable tests and selected historical rehearsals. Application and backup defaults retain MinIO. | Production resilience, SeaweedFS cutover and off-host recovery remain open. Source data and rollback paths stay intact. |
 
@@ -60,38 +59,34 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
    copies. Automatic sync and shared history need a separate decision about
    retention, revocation, proposal links and conflicts. If that adds tables,
    update migrations, backup seeds, checksums and physical restore inventory.
-3. **Score real questions.** Use the [Ashfall cases](../evals/worldbuilder/README.md)
+3. **Score real questions.** Use the [private Ashfall worksheet](../evals/worldbuilder/README.md#prepare-and-summarize-a-private-review)
    to compare what the model cites with the graph's published relationships.
    Track incorrect filter suggestions separately from manual selection.
    Include reversed directions, unfamiliar labels and truncated context.
 
 ### Restore service and verify the release
 
-1. **Manual repair by the cluster operator.** Check console access, power and disk on
-   [`yggdrasil`, the physical Chromebook](recovery.md#physical-control-plane-recovery).
-   Check the expired workstation SSH certificate separately. Verify API/etcd
-   readiness and renewed node leases. Check `helheim` and `alfheim`
-   through their [Proxmox hosts](infrastructure.md#hosts). Keep `midgard` cordoned.
-2. **Prove database recovery.** Inspect `app-db-rw` EndpointSlices, CNPG and Longhorn
-   engine and replica state. Require confirmed power-off or fencing before any
-   [forced writer relocation](recovery.md#database-pod-stranded-on-an-unavailable-worker).
-   Confirm a serving writer and verify schema 10 and grants through local `psql`.
-   Check WAL archiving and take a fresh backup.
+1. **Recover the remaining worker.** The API is reachable. `yggdrasil`,
+   `helheim`, `jotunheim` and `niflheim` reported Ready. Check `alfheim` through
+   its [Proxmox host](infrastructure.md#hosts) and verify renewed heartbeats.
+   Keep `midgard` cordoned. Check Prometheus and embeddings after recovery.
+2. **Verify database recoverability.** Check schema 10 with the dedicated
+   roles. Preserve [writer fencing](recovery.md#database-pod-stranded-on-an-unavailable-worker)
+   before any forced relocation. A completed backup still needs a restore.
    [Restore in isolation](recovery.md#database-and-identity-restore) and compare all
    tables, immutable history, permissions and sequences.
-3. **Trace the 503s.** Check Flux controller leases, Istio chart access and live
-   hostname selectors against effective Helm values. Match published digests to
-   OCI sources and HelmReleases in `flux-system`, then to running images and ready
-   endpoints in `homelab`. Inspect `homelab-external`, app logs and the Gateway's
+3. **Verify release reconciliation.** Check Flux controller leases, Istio chart access and live
+   hostname selectors against effective Helm values. Inspect the failed Longhorn
+   pre-upgrade hook and NATS StatefulSet timeout. After recovery, [match the
+   published digests](operations.md#read-only-discovery) for external and
+   processor to Flux and all ready endpoints. Inspect app logs and the Gateway's
    `mcp-oauth` provider. Compare DNS, WAN and private Gateway TLS. Require a normal-DNS
    [public check](operations.md#public-connectivity) with `attempts[].ok` true,
    including anonymous and forged-header refusal.
-4. **Verify MCP separately.** The [GHCR overlay](../helm/bootstrap/flux-apps/values-ghcr.yaml)
-   pins the chart whose tag matches public discovery. Publishing the app alone
-   cannot advance that pin. Check the installed parent and child. Test the candidate
-   in isolation for identity enforcement and exact document uploads and reads
-   before promoting a reviewed tag through Flux. Verify the discovery version and
-   native consent. Exercise `initialize`, tool listing, document reads and scoped
+4. **Verify authenticated MCP.** The [GHCR overlay](../helm/bootstrap/flux-apps/values-ghcr.yaml)
+   pins a release that passed [isolated checks](operations.md#check-an-mcp-release-candidate)
+   and public discovery. Keep that pin until another candidate passes. With
+   the actual client, test native consent, `initialize`, tool listing, document reads and scoped
    draft retries on both transports. Keep approval, publication and private stories
    inaccessible to MCP.
 5. **Run one deployed story end to end.** Verify [outside-domain sign-in](authentication.md#google-configuration)
@@ -105,7 +100,7 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
 
 | Area | Evidence still needed |
 | --- | --- |
-| Product | Once authenticated service and the local model are available, [score real answers and stories](../evals/worldbuilder/README.md) for support, uncertainty and continuity. Can the model distinguish Aldric’s reported burial from the succession vote and explain why both merit review? Measure latency and lock contention for large worlds and concurrent previews. |
+| Product | Once authenticated service and the local model are available, [score real answers and stories](../evals/worldbuilder/README.md) for support, uncertainty and continuity. Can the model distinguish Aldric’s reported burial from the succession vote and explain why both merit review? Measure deployed response times and lock contention at realistic concurrency. |
 | Operations | Check mesh identities, certificates, resource metrics, recurring backups, production Velero restores, Prometheus discovery, PVC and retained history. Exercise power-loss recovery. Establish ownership before cleaning up old recovery clones or PVCs. |
 | Inference and search | Test the [local proxy](inference.md), persistent cache, rollback and alerts. Its local profile has no monetary or daily quota. Verify semantic route, model profile, index rebuild and real corpus quality separately from document embeddings. Keep paid routing off pending AWS access, allowance, EU pricing, certificate renewal/revocation, ledger recovery and both model suites under the shared $100 UTC-month cap. Never fall back to paid inference. |
 | Storage and Minecraft | Resolve power and memory limits on `svartalfheim` before bulk writes. Reconcile the [incomplete offload](#minecraft-storage-offload-attempt) with the VM and private manifests. For [SeaweedFS 4.51](storage.md#ordered-migration-gates), freeze writers and expiry throughout final reference export, all-version copy and map verification. Prove historical reads, coordinated Flux cutover, new target-backed restores and off-host metadata and volume backups. There is no live tail sync. |
@@ -118,8 +113,12 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
-| 27 Dec 2026 public CI at `d182d8a` | [Hosted validation](https://github.com/labiraus/homelab/actions/runs/52132602518/job/161202736992) passed classifier tests and failed availability at 15:47 UTC. `attempts[0].ok` was false. MCP discovery served `0.0.0-uat.38179885575` with HTTP 200. OAuth issuer discovery returned 503 (`no_healthy_upstream`), as did anonymous and forged-header probes on `/mcp`, `/sse`, `/messages` and `/message`. No authenticated test. |
-| 27 Dec 2026 release configuration at `d182d8a` | Local GHCR values merge, package and render of `flux-apps` with synthetic registry input produced an exact [MCP tag](../helm/bootstrap/flux-apps/templates/mcp.yaml) matching discovery. UI, external, orchestrator and processor track `uat`. The [post-publication check](../.github/workflows/public-endpoints.yml) expects the App MCP run's new version even while the pin remains in place. The installed parent values, reconciliation and cause of the 503s remain unverified. |
+| 27 Dec 2026 UI delivery | [UI publication](https://github.com/labiraus/homelab/actions/runs/52141540457) matched `e56b044` in GHCR. The [release check](../scripts/validation/app_release.py) matched both full digests through Flux and the serving Pod before and after testing. All 22 served files matched the published image. All 53 Chromium workspace cases passed against those files with simulated APIs. |
+| 27 Dec 2026 API and processor | GHCR chart annotations and image labels matched [external](https://github.com/labiraus/homelab/actions/runs/52141540473) at `e56b044` and [processor](https://github.com/labiraus/homelab/actions/runs/52139892557) at `6bd3948`. Flux fetched both chart digests. The HelmReleases reported `DependencyNotReady` through PostgreSQL and NATS respectively. Earlier images still served traffic. |
+| 27 Dec 2026 MCP delivery | [MCP](https://github.com/labiraus/homelab/actions/runs/52139892385) from `6bd3948` passed isolated native identity, tool and exact text and binary checks over both transports. [Promotion](https://github.com/labiraus/homelab/commit/474e9fe321eec2ddb2c5f621f55d1eca560fe88b) records both digests. [Helm](https://github.com/labiraus/homelab/actions/runs/52141999333) published the parent. Flux, the serving Pod and discovery matched `0.0.0-uat.52139892385`. No signing or authenticated client claim. |
+| 27 Dec 2026 public checks | The [15:47 UTC failure](https://github.com/labiraus/homelab/actions/runs/52132602518) had issuer and transport 503s. The [17:07 UTC failure](https://github.com/labiraus/homelab/actions/runs/52141808340) was version drift before promotion. A local probe then saw the old tag and eight transport refusals with 401. [After Helm](https://github.com/labiraus/homelab/actions/runs/52143587036), hosted and local checks passed with the exact new version, issuer discovery and anonymous and forged-header refusal. |
+| 27 Dec 2026 operator checks | CNPG reported WAL archiving and backup `app-db-daily-20261227030000` completed at 16:47 UTC. Through [local psql](secrets.md#generated-local-secrets), a read-only transaction confirmed the primary and 22 canon tables. External could read 22 and relay four. Neither owned tables or had UPDATE, DELETE or TRUNCATE on revisions, established accounts or audit. The bootstrap login lacked schema usage. A direct version check and physical restore remain open. |
+| 27 Dec 2026 review tooling | [Hosted evaluation](https://github.com/labiraus/homelab/actions/runs/52142493021) passed the [private worksheet tests](../evals/worldbuilder/test_score.py). [Validation](https://github.com/labiraus/homelab/actions/runs/52143288058) passed 22 tests including identity checks, release drift and local PostgreSQL credential handling. No live model scoring. |
 | 27 Dec 2026 Worldbuilder UI at `e3153f9` | Production build, 128 component tests, 53 [workspace browser cases](../apps/ui/browser/workspace.spec.js) and 12 PWA cases passed. Two isolated Chromium profiles transferred one draft to a 320-pixel viewport. A duplicate import kept one copy and left working edits untouched until restore. Directional filters covered five verbs and ambiguity. Graph navigation, previews and creative review ran at five widths in both themes. Scripted replies only. |
 | 27 Dec 2026 scripted evaluations at `a03eba3` | Processor build and 68 tests passed, including [12 scripted replies](../apps/processor/test/worldbuilder_eval.test.ts). Both skipped integrations passed separately against disposable PostgreSQL and SeaweedFS 4.51. The [Go fixture test](../apps/external/worldbuilder/evaluation_test.go) passed with the race detector, validating canon records, accepted citations, Council influence direction and Aldric’s survival draft. Live model quality remains unscored. |
 | 27 Dec 2026 API at `19c4ba8` | The [disposable PostgreSQL harness](testing.md#real-browser-and-canon-database) passed migrations 001–010, role and archive checks, all three Chromium journeys, OAuth consent and grant revocation after restore, and all-table checksums. A [second preview](../apps/external/worldbuilder/preview_test.go) completed while the first transaction remained open. An immediate writer lock failed until release. The [5,000-record benchmark](testing.md#bounded-domain-load) ran 100 iterations at 5.06 ms/op on one CPU and 1.54 ms/op in aggregate with four workers. These are local domain measurements. |
@@ -127,8 +126,8 @@ evidence covers only the indicated artifacts and revisions.
 | 27 Dec 2026 release verification | [Public validation](https://github.com/labiraus/homelab/actions/runs/52141043577) passed at `4e78c01`. The [isolated MCP verifier](operations.md#check-an-mcp-release-candidate) accepted the chart and image for `0.0.0-uat.51992151342` from `994c047` on both transports and refused the wrong source revision. Its identity and document services were synthetic. |
 | 27 Dec 2026 MCP test isolation | [TestMain](../apps/mcp/main_test.go) initializes handler metrics once. The [initialize transport test](../apps/mcp/transport_test.go) passed in isolation and the full MCP suite passed three shuffled runs with the race detector. This changes only test setup. |
 | 27 Dec 2026 review of [main 994c047](https://github.com/labiraus/homelab/commit/994c04768bc885e3c5929f65cfc97efec83f3424) | The [first UI run](https://github.com/labiraus/homelab/actions/runs/51990573591) failed on a GitHub 503 during Envoy CRD download. [Helm](https://github.com/labiraus/homelab/actions/runs/51990573555) and all six subsequent app runs passed. Their logs show image and chart pushes including [UI](https://github.com/labiraus/homelab/actions/runs/51992105417), [MCP](https://github.com/labiraus/homelab/actions/runs/51992151342) and [inference including its credential helper](https://github.com/labiraus/homelab/actions/runs/51992142048/job/160762444859). Local retry tests passed and disposable Kubernetes 1.37 accepted 524 resources against 79 CRDs. |
-| 27 Dec 2026 public availability | Five [public validation](https://github.com/labiraus/homelab/actions/runs/51993096432) runs on 26 Dec recorded 50 failed attempts. OAuth issuer discovery and all four transport paths returned 503. On 27 Dec DNS matched the observed WAN. Verified TLS over DNS, the WAN override and the private Gateway yielded the same issuer 503 with `no healthy upstream`. All three served MCP `0.0.0-uat.38179885575`, older than the published `0.0.0-uat.51992151342`. |
-| 27 Dec 2026 control plane | API readiness and SSH to `yggdrasil` timed out. Flux, Helm, app logs and database forwarding could not be verified. No SQL session or authenticated MCP test. The local SSH certificate separately expired on 10 November. The previous worker and storage observations need rechecking. |
+| 27 Dec 2026 public availability before recovery | Five [public validation](https://github.com/labiraus/homelab/actions/runs/51993096432) runs on 26 Dec recorded 50 failed attempts. OAuth issuer discovery and all four transport paths returned 503. On 27 Dec DNS matched the observed WAN. Verified TLS over DNS, the WAN override and the private Gateway yielded the same issuer 503 with `no healthy upstream`. All three served MCP `0.0.0-uat.38179885575`, older than the published `0.0.0-uat.51992151342`. |
+| 27 Dec 2026 control plane before recovery | API readiness and SSH to `yggdrasil` timed out. Flux, Helm, app logs and database forwarding could not be verified. No SQL session or authenticated MCP test. The local SSH certificate separately expired on 10 November. The API and PostgreSQL subsequently recovered. |
 | 26 Dec 2026 live cluster before deployment | `yggdrasil`, `jotunheim` and `niflheim` were Ready. Last lease renewals were 19 November for `helheim` and 26 November for `alfheim`. The UI, external and orchestrator Deployments were pinned to `helheim` in live managed fields, absent from effective Helm selectors. No ready endpoints for those services or processor. MCP and OAuth proxy had ready endpoints. No authenticated acceptance. |
 | 26 Dec 2026 database and storage | The single `app-db-1` Pod on `helheim` was Terminating. Its writer endpoint was neither ready nor serving. Local Service forwarding failed before SQL connection. Longhorn reported the database volume attaching, the engine stopped on `helheim` and one running replica on `jotunheim`. CNPG reported last successful backup 19 November and scheduled attempts failed through 26 December. Require confirmed fencing before forced recovery, then verify WAL and a fresh backup with an isolated restore. |
 | 26 Dec 2026 delivery | Flux reported successful historical releases for UI 62, external 82 and orchestrator 85. The Istio repository returned 403 and the Prometheus stack was upgrading. The same retired Istio URL blocked branch CI. After the source repair, local Kubernetes 1.37 accepted 524 resources against 79 CRDs. Synthetic CI registry input allowed offline chart rendering and the missing-credential refusal remained effective. The refreshed UI lock passed the high-severity audit threshold with four moderate findings remaining. |
