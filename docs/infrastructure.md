@@ -30,7 +30,8 @@ Inventory and node inputs are under `ansible/inventory/` and `etc/nodes/`.
 
 Record new durable physical-host facts here rather than in separate agent memory.
 
-- `yggdrasil` root was observed on ext4 `/dev/mmcblk1p2`, UUID
+- `yggdrasil` is a Google Careena Chromebook (board revision 6) running
+  MrChromebox coreboot firmware. Root was observed on ext4 `/dev/mmcblk1p2`, UUID
   `4503a76b-f0a0-4337-8c84-32ca0091e510`; boot is vfat `/dev/mmcblk1p1`.
   Ping or a TCP connection without an SSH banner does not establish userspace
   health. Use physical-console/kernel/disk evidence before choosing recovery.
