@@ -5,14 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pkg/api"
-	"pkg/base"
-	"pkg/prometheusutil"
 	"testing"
 )
 
 func TestNativeOAuthDiscoveryMatchesCanonicalResource(t *testing.T) {
-	base.ServiceName = "mcp_test_" + t.Name()
-	prometheusutil.Start(http.NewServeMux())
 	t.Setenv("MCP_OAUTH_ISSUER_URL", "https://mcp.example.test")
 	request := httptest.NewRequest("GET", "https://untrusted.example/.well-known/oauth-protected-resource", nil)
 	response := httptest.NewRecorder()

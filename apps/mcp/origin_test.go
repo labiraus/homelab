@@ -4,15 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
-
-	"pkg/base"
-	"pkg/prometheusutil"
 )
 
 func TestMCPPostRejectsDisallowedOrigin(t *testing.T) {
-	base.ServiceName = "mcp_test_" + t.Name()
-	prometheusutil.Start(http.NewServeMux())
-
 	request, recorder := httptestJSONRequest(t, http.MethodPost, "/mcp", `{"jsonrpc":"2.0","id":"1","method":"initialize","params":{"protocolVersion":"2025-11-25"}}`)
 	request.Host = "mcp.labiraus.com"
 	request.Header.Set("X-Forwarded-Proto", "https")
@@ -34,9 +28,6 @@ func TestMCPPostRejectsDisallowedOrigin(t *testing.T) {
 }
 
 func TestMCPGetRejectsDisallowedOrigin(t *testing.T) {
-	base.ServiceName = "mcp_test_" + t.Name()
-	prometheusutil.Start(http.NewServeMux())
-
 	session := sessionRegistry.create(supportedProtocolVersions[0])
 	request, recorder := httptestJSONRequest(t, http.MethodGet, "/mcp", "")
 	request.Host = "mcp.labiraus.com"

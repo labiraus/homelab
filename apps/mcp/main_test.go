@@ -2,8 +2,19 @@ package main
 
 import (
 	"net/http"
+	"os"
 	"testing"
+
+	"pkg/base"
+	"pkg/prometheusutil"
 )
+
+func TestMain(m *testing.M) {
+	// The transport handlers record metrics even when called in isolation.
+	base.ServiceName = "mcp_test"
+	prometheusutil.Start(http.NewServeMux())
+	os.Exit(m.Run())
+}
 
 func TestMCPHandler(t *testing.T) {
 	request, recorder := httptestJSONRequest(t, http.MethodGet, "/mcp", "")
