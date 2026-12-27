@@ -34,7 +34,7 @@ Record new durable physical-host facts here rather than in separate agent memory
   `4503a76b-f0a0-4337-8c84-32ca0091e510`; boot is vfat `/dev/mmcblk1p1`.
   Ping or a TCP connection without an SSH banner does not establish userspace
   health. Use physical-console/kernel/disk evidence before choosing recovery.
-- `proxmox-node1`, `proxmox-node3` and `proxmox-node4` use the signed
+- All four Proxmox hosts use the signed
   [Proxmox no-subscription repositories](https://pve.proxmox.com/pve-docs/pve-admin-guide.html#sysadmin_package_repositories)
   for PVE 9 on Debian Trixie. On node3, `pve-no-subscription.sources` covers
   both PVE and Ceph Squid. The previous enterprise entries are disabled.
