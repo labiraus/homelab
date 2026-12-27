@@ -43,6 +43,24 @@ deployed application. List Secret metadata only. Match source labels, image/char
 digests and installed revisions to the exact CI run. Current GHCR actions stamp
 source and publish digests; that does not create or verify artifact signatures.
 
+For UI, external, processor, orchestrator or MCP, take the expected tag and
+both full `sha256:` digests from the reviewed publication. Confirm the source
+revision in the chart annotation and image label. Run the [read-only release
+check](../scripts/validation/app_release.py) against the intended kubectl context.
+
+```bash
+python3 scripts/validation/app_release.py "$APP" "$TAG" "$CHART_DIGEST" "$IMAGE_DIGEST"
+```
+
+Use the OCI chart manifest digest from `helm pull`. The local archive
+checksum and Flux artifact file digest describe different bytes. Use the repository digest from
+`docker pull` for the image. The check matches current Ready generations,
+the fetched chart and deployed Helm history, Deployment rollout, EndpointSlice
+targets and each serving Pod's UID, readiness, image tag and digest. Multiple
+addresses for one Pod count once. A rolling update can fail this snapshot
+check. Inspect each layer before taking action. A match still needs application
+logs and the relevant public and authenticated journeys.
+
 Use the devcontainer local `psql` path (`make postgres`, or refreshed ignored local
 settings for scripted checks), not database-pod exec unless local transport is
 unavailable. Read schema versions, ownership and grants before proposing migration.
