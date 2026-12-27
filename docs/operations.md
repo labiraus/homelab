@@ -124,6 +124,28 @@ bytes before advancing the pin through GitOps. After rollout, repeat the public
 check with `--expected-mcp-version` set to the promoted image tag and verify
 authenticated access from the actual client.
 
+### Check an MCP release candidate
+
+Use the exact image tag and the full source SHA from a successful App MCP run.
+With Docker, Helm and the prepared PyYAML environment, run
+`bash scripts/validation/test-mcp-image.sh "$MCP_TAG" "$SOURCE_SHA"`.
+The [fixture](../scripts/validation/test-mcp-image.sh) pulls the published chart,
+checks its annotation and versions, renders it with the source parent’s MCP
+values and checks the image label. It runs that image by digest with networking
+disabled. A second container shares its loopback interface and supplies a
+synthetic identity authority and document service. No cluster credentials or
+storage endpoints are used.
+
+Require a successful exit and the final confirmation for both transports.
+The [probe](../scripts/validation/mcp_image_probe.py) checks discovery, refusal
+of anonymous, forged-header and invalid bearer requests, initialization, the
+Worldbuilder tool allowlist, and exact text and binary document round trips.
+Keep the source SHA and both OCI digests. The fixture cannot verify signatures,
+the installed mesh, real consent, S3 or production storage. Check those at
+their respective release gates.
+
+### Investigate recurring public failures
+
 For recurring failure, compare ordinary public DNS with the currently observed WAN
 address and the private Gateway before changing application or TLS configuration.
 A diagnostic address override must preserve hostname/SNI and certificate verification.
