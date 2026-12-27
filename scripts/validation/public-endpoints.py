@@ -17,6 +17,8 @@ import urllib.request
 BASE = "https://mcp.labiraus.com"
 LIMIT = 512 * 1024
 TRANSPORT_PATHS = ("/mcp", "/sse", "/messages", "/message")
+PRIVATE_ISSUER_PATHS = ("/.pomerium/mcp", "/.pomerium/mcp/register",
+                        "/.pomerium/mcp/authorize", "/.pomerium/mcp/token")
 STATELESS_PROTOCOL = "2026-07-28"
 
 
@@ -28,6 +30,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def inspect_response(path, status, headers, body):
     """Return public metadata only, never cookies, response bodies or redirect queries."""
     result = {"path": path, "status": status, "ok": False}
+    if path in PRIVATE_ISSUER_PATHS:
+        result["ok"] = status == 403
+        if not result["ok"]:
+            result["error"] = "expected_private_issuer_403"
+        return result
     content_type = headers.get("Content-Type", "").split(";")[0].strip()
     result["content_type"] = content_type
     if status == 503 and body.strip() == b"no healthy upstream":
@@ -142,7 +149,7 @@ def probe():
         return report
     opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=context))
     for path in ("/.well-known/mcp.json", "/.well-known/oauth-protected-resource",
-                 "/.well-known/oauth-authorization-server", "/api/auth/status"):
+                 "/.well-known/oauth-authorization-server", "/api/auth/status", *PRIVATE_ISSUER_PATHS):
         try:
             req = urllib.request.Request(BASE + path, headers={"Accept": "application/json", "User-Agent": "homelab-public-smoke/1.0"})
             try:
@@ -150,7 +157,7 @@ def probe():
             except urllib.error.HTTPError as error:
                 response = error
             with response:
-                body = response.read(LIMIT + 1)
+                body = b"" if path in PRIVATE_ISSUER_PATHS else response.read(LIMIT + 1)
                 if len(body) > LIMIT:
                     result = {"path": path, "ok": False, "error": "response_too_large"}
                 else:

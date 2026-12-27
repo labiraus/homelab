@@ -5,6 +5,7 @@ import ssl
 import subprocess
 import unittest
 from unittest.mock import patch, MagicMock
+from urllib.error import HTTPError
 
 spec = importlib.util.spec_from_file_location("public_endpoints", Path(__file__).with_name("public-endpoints.py"))
 smoke = importlib.util.module_from_spec(spec)
@@ -75,6 +76,41 @@ class PublicEndpointTests(unittest.TestCase):
                            ("response_types_supported", ["token"]), ("grant_types_supported", ["authorization_code"]),
                            ("scopes_supported", [])):
             self.assertFalse(self.inspect(path, {**data, key: value})["ok"], key)
+
+    def test_private_issuer_requires_gateway_denial_even_for_login_redirects(self):
+        for path in smoke.PRIVATE_ISSUER_PATHS:
+            self.assertTrue(self.inspect(path, {}, 403)["ok"])
+            for status in (200, 302, 401, 404, 500, 503):
+                result = self.inspect(path, {}, status, {"Location": "/oauth2/start?state=private"})
+                self.assertFalse(result["ok"])
+                self.assertEqual(result["error"], "expected_private_issuer_403")
+                self.assertNotIn("state=", json.dumps(result))
+
+    def test_probe_checks_all_private_issuer_paths_without_reading_responses(self):
+        opener = MagicMock()
+        private_body = MagicMock(closed=False)
+
+        def reply(req, timeout):
+            if "/.pomerium/" in req.full_url:
+                raise HTTPError(req.full_url, 403, "Forbidden", {}, private_body)
+            raise TimeoutError()
+
+        opener.open.side_effect = reply
+        with patch.object(smoke.socket, "getaddrinfo", return_value=[]), \
+             patch.object(smoke.socket, "create_connection"), \
+             patch.object(smoke.ssl, "create_default_context"), \
+             patch.object(smoke.urllib.request, "build_opener", return_value=opener):
+            report = smoke.probe()
+        paths = ["/.pomerium/mcp" + suffix for suffix in ("", "/register", "/authorize", "/token")]
+        checks = [c for c in report["checks"] if c["path"] in paths]
+        self.assertCountEqual([c["path"] for c in checks], paths)
+        self.assertTrue(all(c["ok"] for c in checks))
+        requests = [c.args[0] for c in opener.open.call_args_list if "/.pomerium/" in c.args[0].full_url]
+        self.assertCountEqual([req.full_url for req in requests], [smoke.BASE + path for path in paths])
+        for req in requests:
+            self.assertEqual(req.get_method(), "GET")
+            self.assertNotIn("Authorization", req.headers)
+        private_body.read.assert_not_called()
 
     def test_anonymous_identity_must_not_be_valid(self):
         self.assertTrue(self.inspect("/api/auth/status", {"mode": "none", "valid": False})["ok"])

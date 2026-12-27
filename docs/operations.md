@@ -135,6 +135,11 @@ resource reads to `/mcp` both without a revision and with the 2026-07-28
 headers and metadata. The latter checks carry `mcp_protocol` in the report.
 Require refusal on both paths and the legacy routes.
 
+The probe also requires HTTP 403 on the [private Pomerium issuer](authentication.md#rollout-and-rollback)
+at `/.pomerium/mcp` and its `register`, `authorize` and `token` paths.
+If these checks fail, inspect the proxy's `issuer-private` policy and Gateway
+routing. A login redirect or 401 leaves the direct issuer restriction unverified.
+
 Several publication workflows can independently test the same public routes.
 Compare the upstream run IDs and the per-path status codes before retrying builds.
 The summary groups duplicate failures. The JSON keeps each attempt and identity
