@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { loadLocalDraft, saveLocalDraft } from "./worldOffline.js";
 import { pinParams } from "./worldWorkspace.js";
 
 const pageSize = 4;
@@ -107,25 +108,157 @@ function EntitySearch({ api, path, scope, onChoose }) {
   );
 }
 
+const filters = ["direction", "predicate", "neighborType"];
+
+function EdgeFilters({ data, selected, onApply }) {
+  const active = filters.some((key) => selected[key]);
+  return (
+    <details className="wb-edge-filters" open={active}>
+      <summary>Filter relationships{active ? " · filtered" : ""}</summary>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const values = Object.fromEntries(new FormData(event.currentTarget));
+          onApply(values);
+        }}
+      >
+        <label>
+          Direction
+          <select name="direction" defaultValue={selected.direction}>
+            <option value="">Both directions</option>
+            <option value="incoming">Incoming</option>
+            <option value="outgoing">Outgoing</option>
+          </select>
+        </label>
+        <label>
+          Relationship
+          <select name="predicate" defaultValue={selected.predicate}>
+            <option value="">All relationships</option>
+            {data.predicates.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Other entity type
+          <select name="neighborType" defaultValue={selected.neighborType}>
+            <option value="">All types</option>
+            {Object.entries(data.neighborTypes)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name} ({id})
+                </option>
+              ))}
+          </select>
+        </label>
+        <div className="wb-chips">
+          <button>Apply filters</button>
+          {active && (
+            <button type="button" onClick={() => onApply({})}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      </form>
+    </details>
+  );
+}
+
+// A bookmark contains identifiers and paging choices only. Recover all names
+// and edges through the same authorized reads as a new view.
+function Bookmark({ name, trail, ready, onSelect }) {
+  const [saved, setSaved] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    loadLocalDraft(name)
+      .then((value) => {
+        if (!active || !value) return;
+        if (
+          !Array.isArray(value) ||
+          !value.length ||
+          !value.every(
+            (step) =>
+              step &&
+              (!step.id || /^[a-zA-Z0-9_-]{1,64}$/.test(step.id)) &&
+              Number.isSafeInteger(step.offset) &&
+              step.offset >= 0 &&
+              step.offset % pageSize === 0 &&
+              filters.every(
+                (key) => step[key] == null || typeof step[key] === "string",
+              ),
+          )
+        )
+          throw Error("The saved selection cannot be read.");
+        setSaved(value);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [name]);
+  async function keep() {
+    setBusy(true);
+    setError("");
+    try {
+      await saveLocalDraft(name, trail);
+      setSaved(trail);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="wb-chips">
+        {ready && (
+          <button disabled={busy} onClick={keep}>
+            Keep view on this device
+          </button>
+        )}
+        {saved &&
+          (saved === trail ? (
+            <span role="status">View kept on this device.</span>
+          ) : (
+            <button disabled={busy} onClick={() => onSelect(saved)}>
+              Resume saved view
+            </button>
+          ))}
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
 export default function WorldRelationships({
   api,
   path,
   scope,
   initialId,
   focusOnOpen = false,
+  bookmark,
   choices = [],
   onInspect,
   onExplore,
   onClose,
 }) {
   const [trail, setTrail] = useState([{ id: initialId, offset: 0 }]);
-  const { id, offset } = trail.at(-1);
+  const selected = trail.at(-1);
+  const { id, offset } = selected;
   const heading = useRef(null);
   useEffect(() => {
     if (focusOnOpen) heading.current?.focus();
   }, [focusOnOpen]);
   const params = pinParams(scope);
   params.set("kind", "relationship");
+  for (const key of filters) if (selected[key]) params.set(key, selected[key]);
   params.set("limit", String(pageSize));
   params.set("offset", String(offset));
   const { data, error, retry } = usePage(
@@ -146,7 +279,7 @@ export default function WorldRelationships({
   };
   const focus = (key) => select([...trail, { id: key, offset: 0 }]);
   const page = (start) =>
-    select([...trail.slice(0, -1), { id, offset: start }]);
+    select([...trail.slice(0, -1), { ...selected, offset: start }]);
   const inspect = (key) => onInspect({ ...scope, id: key });
   const endpoint = (key) =>
     key === id ? (
@@ -172,6 +305,15 @@ export default function WorldRelationships({
         Published canon · revision {scope.revision} · {scope.timeline}
         {params.has("at") && ` · time ${params.get("at")}`}
       </p>
+      {bookmark && (
+        <Bookmark
+          key={bookmark}
+          name={bookmark}
+          trail={trail}
+          ready={ready}
+          onSelect={select}
+        />
+      )}
       {trail.length > 1 && (
         <button onClick={() => select(trail.slice(0, -1))}>
           ← Previous focus
@@ -213,8 +355,21 @@ export default function WorldRelationships({
             )}
             <button onClick={() => focus("")}>Change focus</button>
           </div>
+          {Array.isArray(data.predicates) && data.neighborTypes && (
+            <EdgeFilters
+              data={data}
+              selected={selected}
+              onApply={(values) =>
+                select([...trail.slice(0, -1), { id, offset: 0, ...values }])
+              }
+            />
+          )}
           {data.total === 0 ? (
-            <p>No published relationships at this revision and time.</p>
+            <p>
+              {filters.some((key) => selected[key])
+                ? "No relationships match these filters."
+                : "No published relationships at this revision and time."}
+            </p>
           ) : (
             <p className="wb-muted" role="status">
               {data.total === 1

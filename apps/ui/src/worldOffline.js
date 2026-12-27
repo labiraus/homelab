@@ -314,12 +314,36 @@ async function offlineRead(path) {
           visible.get(recordId)?.kind !== "entity"
         )
           throw Error("This entity is unavailable at the downloaded scope.");
+        const predicates = new Set();
+        const neighborTypes = new Map();
+        const direction = url.searchParams.get("direction");
+        const predicate = url.searchParams.get("predicate");
+        const neighborType = url.searchParams.get("neighborType");
+        if (direction && !["incoming", "outgoing"].includes(direction))
+          throw Error("Unknown relationship direction.");
         const edges = rows
-          .filter(
-            (r) =>
-              r.kind === "relationship" &&
-              (r.subject === recordId || r.target === recordId),
-          )
+          .filter((r) => {
+            if (
+              r.kind !== "relationship" ||
+              (r.subject !== recordId && r.target !== recordId)
+            )
+              return false;
+            predicates.add(r.predicate);
+            const other = visible.get(
+              r.subject === recordId ? r.target : r.subject,
+            );
+            const type = visible.get(other?.type);
+            if (type?.kind === "type") neighborTypes.set(type.id, type.label);
+            return (
+              (!direction ||
+                (direction === "incoming"
+                  ? r.target === recordId
+                  : r.subject === recordId)) &&
+              (!predicate || r.predicate === predicate) &&
+              (!neighborType ||
+                (type?.kind === "type" && type.id === neighborType))
+            );
+          })
           .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const records = edges.slice(offset, offset + limit);
         const ids = new Set([
@@ -337,6 +361,8 @@ async function offlineRead(path) {
           timeline,
           records,
           labels,
+          predicates: [...predicates].sort(),
+          neighborTypes: Object.fromEntries(neighborTypes),
           total: edges.length,
           offline: true,
         };

@@ -94,6 +94,14 @@ test("independent browser users propose, review, publish and keep private storie
   await focused.getByRole("button", {name: "Find entity"}).click();
   await focused.getByRole("button", {name: "Hero (hero)"}).click();
   await expect(focused.getByRole("button", {name: "Inspect friend from Hero to Friend"})).toBeVisible();
+  await focused.getByText("Filter relationships", {exact: true}).click();
+  await focused.getByRole("combobox", {name: "Direction", exact: true}).selectOption("incoming");
+  await focused.getByRole("button", {name: "Apply filters"}).click();
+  await expect(focused).toContainText("No relationships match these filters.");
+  await focused.getByRole("combobox", {name: "Direction", exact: true}).selectOption("outgoing");
+  await focused.getByRole("combobox", {name: "Relationship", exact: true}).selectOption("friend");
+  await focused.getByRole("combobox", {name: "Other entity type", exact: true}).selectOption("person");
+  await focused.getByRole("button", {name: "Apply filters"}).click();
   await focused.getByRole("button", {name: "Focus on Friend"}).click();
   await expect(focused).toContainText("Relationships of Friend");
   await focused.getByRole("button", {name: "Source · Author notes"}).click();

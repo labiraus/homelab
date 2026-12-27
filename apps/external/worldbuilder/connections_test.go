@@ -54,6 +54,8 @@ func TestRelationshipPageScopedLabelsAndPagination(t *testing.T) {
 		{"&at=10", "back", 2},
 		{"&at=10&offset=1", "edge", 2},
 		{"&at=30", "edge", 1},
+		{"&at=10&direction=incoming&predicate=friend&neighborType=person", "back", 1},
+		{"&at=10&direction=outgoing", "edge", 1},
 	} {
 		var got struct {
 			Labels  map[string]string
@@ -68,6 +70,13 @@ func TestRelationshipPageScopedLabelsAndPagination(t *testing.T) {
 			t.Fatalf("bad scoped page for %s: %+v", tc.query, got)
 		}
 	}
+	var filtered relationshipResult
+	if err := json.Unmarshal(h.call("reader@example.test", "GET", p+"&neighborType=place", nil, 200), &filtered); err != nil ||
+		filtered.Total != 0 || len(filtered.Records) != 0 || len(filtered.Labels) != 1 || filtered.NeighborTypes["person"] != "Person" ||
+		len(filtered.Predicates) != 1 || filtered.Predicates[0] != "friend" {
+		t.Fatalf("missing choices for empty result: %+v", filtered)
+	}
+	h.call("reader@example.test", "GET", p+"&direction=sideways", nil, 422)
 	h.call("stranger@example.test", "GET", p, nil, 404)
 	h.call("reader@example.test", "GET", "/"+w+"/records/source/connections?timeline=main&kind=relationship", nil, 422)
 	h.call("reader@example.test", "GET", "/"+w+"/records/hero/connections?timeline=main&kind=unknown", nil, 422)
@@ -90,12 +99,39 @@ func TestRelationshipPageBeyondOverview(t *testing.T) {
 	if Records(s, "main", "", nil)[499].ID >= "z" {
 		t.Fatal("fixture must put the subject beyond the overview")
 	}
-	got, err := relationshipPage(s, "z", "main", 2, ptr(0), 1, 0)
+	got, err := relationshipPage(s, "z", "main", 2, ptr(0), 1, 0, relationshipFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Total != 2 || len(got.Records) != 1 || got.Records[0].ID != "one" ||
 		len(got.Labels) != 2 || got.Labels["z"] != "Council" || got.Labels["ally"] != "Ally" {
 		t.Fatalf("unexpected page or labels from an invisible or unpaged source: %+v", got)
+	}
+}
+
+func TestRelationshipFilterBeforePagingAndVisibleChoices(t *testing.T) {
+	s := Snapshot{
+		"main":     {ID: "main", Kind: "timeline"},
+		"faction":  {ID: "faction", Kind: "type", Label: "Faction"},
+		"place":    {ID: "place", Kind: "type", Label: "Place"},
+		"hidden":   {ID: "hidden", Kind: "type", Label: "Hidden", Timeline: "other"},
+		"a":        {ID: "a", Kind: "entity", Type: "place"},
+		"b":        {ID: "b", Kind: "entity", Type: "faction"},
+		"c":        {ID: "c", Kind: "entity", Type: "hidden"},
+		"first":    {ID: "first", Kind: "relationship", Subject: "a", Target: "b", Predicate: "supports"},
+		"incoming": {ID: "incoming", Kind: "relationship", Subject: "b", Target: "a", Predicate: "influences"},
+		"self":     {ID: "self", Kind: "relationship", Subject: "a", Target: "a", Predicate: "supports"},
+		"off":      {ID: "off", Kind: "relationship", Subject: "b", Target: "a", Predicate: "expired", Until: ptr(0)},
+		"unknown":  {ID: "unknown", Kind: "relationship", Subject: "c", Target: "a", Predicate: "influences"},
+	}
+	for filter, id := range map[relationshipFilter]string{
+		{direction: "incoming", neighborType: "faction", predicate: "influences"}: "incoming",
+		{direction: "outgoing", neighborType: "place"}:                            "self",
+		{direction: "incoming", neighborType: "place"}:                            "self",
+	} {
+		page, err := relationshipPage(s, "a", "main", 1, ptr(0), 1, 0, filter)
+		if err != nil || page.Total != 1 || len(page.Records) != 1 || page.Records[0].ID != id || len(page.NeighborTypes) != 2 || len(page.Predicates) != 2 {
+			t.Fatalf("scoped filter %+v: %+v %v", filter, page, err)
+		}
 	}
 }

@@ -187,12 +187,17 @@ relationships** on an entity preview opens the same view. The user can also
 search from **Relationships & timeline** without sending an AI request.
 
 Each page shows up to four [direct published relationships](api.md#scoped-connection-traversal)
-in their original direction. Select an endpoint to move the focus, a predicate
-to inspect the edge, or a source to read its evidence. **Previous focus** restores
-the prior page. **Open in Explore** opens the selected entity at the same pin.
+in their original direction. Filter the full neighbourhood by direction,
+relationship and the other entity’s type. Select an endpoint to move the focus,
+a predicate to inspect the edge, or a source to read its evidence. **Previous
+focus** restores the prior page and filters. **Open in Explore** opens the selected entity at the same pin.
 **Back to conversation** restores the mounted answer and selection. The separate
 workspace overview still loads up to 500 records independently of Explore filters.
 An offline device can derive focused pages from a complete download at that pin.
+With offline writing enabled, **Keep view on this device** stores the selection,
+filters, page and previous focuses for that saved answer. After reloading, open
+its relationship view and choose **Resume saved view**. A bookmark uses the
+original scope and still requires authorized records or a matching download.
 
 **Preview consequences** is available on working proposals and staged manual
 edits when the world advertises `changePreview`. Opening the panel sends the edits
@@ -217,11 +222,9 @@ These links are local to this browser. Other members see ordinary saved
 conversation results and authorized proposals. Private play and temporary
 conversations have no shared candidate history.
 
-Still-required experience work includes filtering relationships by the requested
-predicate or entity type, evaluating narrative consequences with real models,
-restoring selections across reloads and cross-device version history and links.
-Broader semantic consequence/uncertainty quality requires a real model. The six
-journeys below are acceptance requirements, not blanket claims of completion.
+Remaining work includes interpreting natural-language filters, evaluating
+narrative consequences and uncertainty with real models, and carrying draft
+history and links across devices. The six journeys below define acceptance.
 
 ## Behavioral acceptance journeys
 

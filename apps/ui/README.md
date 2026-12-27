@@ -75,8 +75,9 @@ Shared messages and final results persist when the API advertises support. The
 fields. Play stays private. The active thread supplies the displayed pin and
 relationship view independently of Explore filters. From an Ask preview, **Show
 relationships** opens a paged view of published edges. **Open in Explore** carries
-the selected record and the saved conversation ID when available. The selection
-and page history last while the answer is mounted. Unsent shared messages
+the selected record and the saved conversation ID when available. With offline
+writing enabled, **Keep view on this device** remembers the selection, filters
+and page history for that answer across reloads. Unsent shared messages
 survive polling while mounted. An unchanged retry sends the same ID and body.
 With offline writing enabled, keep individual versions of a saved thread’s
 candidate on the device. Synced proposal receipts link back to the same result.

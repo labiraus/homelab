@@ -227,7 +227,10 @@ func route(w http.ResponseWriter, r *http.Request, sc *scope, path []string) (an
 		}
 		switch r.URL.Query().Get("kind") {
 		case "relationship":
-			return relationshipPage(snapshot, path[1], timeline, revision, at, limit, offset)
+			q := r.URL.Query()
+			return relationshipPage(snapshot, path[1], timeline, revision, at, limit, offset, relationshipFilter{
+				direction: q.Get("direction"), predicate: q.Get("predicate"), neighborType: q.Get("neighborType"),
+			})
 		case "":
 		default:
 			return nil, bad("unsupported connection kind")

@@ -250,6 +250,14 @@ outside the selected time. Clients must leave unavailable targets disabled.
 A visible non-entity focus or an unsupported nonempty kind returns 422.
 Omitting `kind` preserves general reference traversal.
 
+The optional filters `direction=incoming` or `direction=outgoing`, `predicate`
+and `neighborType` (the other entity’s type ID) combine before pagination.
+With no direction the server includes both. A self-reference appears once
+and matches either direction. Unknown directions return 422. The response
+includes `predicates` and an ID-to-label map `neighborTypes` from the full
+visible neighbourhood so users can adjust a filter even when no edges match.
+A hidden endpoint or type cannot supply a type match.
+
 The wiki's relationship graph and chronology derive only from its loaded canonical response at the submitted scope. They report loaded/total coverage, retain search filters and grow through the existing pinned pagination. Graph focus and the full loaded relationship table expose explicit edges; the legible SVG diagram is bounded to 24 nodes/36 edges, with record/source links using the same scoped resolver. Chronology uses exact integer ordering (including signed extremes), stable ID ties and half-open intervals, with chronological spacing explicitly unrelated to elapsed duration. Neither view includes staged edits, provisional stories or an independently fetched catalog. No additional API, datastore or deployment flag is required.
 
 ## Reviewed calendars and full-range date facts

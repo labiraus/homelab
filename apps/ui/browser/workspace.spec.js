@@ -110,13 +110,34 @@ async function fixture(page, options = {}) {
       url.searchParams.get("kind") === "relationship"
     ) {
       const recordId = url.pathname.split("/").at(-2);
-      const edges = records.filter(
+      const all = records.filter(
         (r) =>
           r.kind === "relationship" &&
           (r.subject === recordId || r.target === recordId),
       );
+      const other = (edge) =>
+        records.find(
+          (r) =>
+            r.id === (edge.subject === recordId ? edge.target : edge.subject),
+        );
+      const { direction, predicate, neighborType } = Object.fromEntries(
+        url.searchParams,
+      );
+      const edges = all.filter(
+        (edge) =>
+          (!direction ||
+            (direction === "incoming"
+              ? edge.target === recordId
+              : edge.subject === recordId)) &&
+          (!predicate || predicate === edge.predicate) &&
+          (!neighborType || other(edge)?.type === neighborType),
+      );
       data = {
         recordId,
+        predicates: [...new Set(all.map((r) => r.predicate))],
+        neighborTypes: Object.fromEntries(
+          records.filter((r) => r.kind === "type").map((r) => [r.id, r.label]),
+        ),
         records: edges,
         total: edges.length,
         revision: Number(url.searchParams.get("revision")),
@@ -360,6 +381,19 @@ for (const width of [320, 390, 768, 1024, 1440])
         name: "Focus on House Veyr",
       });
       await expect(neighbor).toBeVisible();
+      await graph.getByText("Filter relationships", { exact: true }).click();
+      await graph
+        .getByRole("combobox", { name: "Direction", exact: true })
+        .selectOption("incoming");
+      await graph
+        .getByRole("combobox", { name: "Relationship", exact: true })
+        .selectOption("influences");
+      await graph
+        .getByRole("combobox", { name: "Other entity type", exact: true })
+        .selectOption("person");
+      await graph.getByRole("button", { name: "Apply filters" }).click();
+      await expect(graph).toContainText("Filter relationships · filtered");
+      await expect(neighbor).toBeVisible();
       const origin = page.url();
       const source = graph.getByRole("button", {
         name: "Source · The chronicle",
@@ -406,6 +440,13 @@ for (const width of [320, 390, 768, 1024, 1440])
       });
       await graph.getByRole("button", { name: /Previous focus/ }).click();
       await expect(graph).toContainText("Relationships of King Aldric");
+      await expect(
+        graph.getByRole("combobox", { name: "Direction", exact: true }),
+      ).toHaveValue("incoming");
+      await graph.getByRole("button", { name: "Clear filters" }).click();
+      await expect(
+        graph.getByText("Filter relationships", { exact: true }),
+      ).toBeVisible();
     });
 
     test(`change consequences ${theme} ${width}px require intent, evidence and explicit save`, async ({
@@ -1521,6 +1562,61 @@ test("saving a generated turn preserves unsent narration and staged world work",
   await expect(
     page.getByLabel("Reason for change", { exact: true }),
   ).toHaveValue("New notes");
+});
+
+test("saved graph restores its selected entity, filters and previous focus after reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await fixture(page, {
+    world: { capabilities: { conversations: true, offlineDrafts: true } },
+    records: [
+      { id: "house", kind: "entity", label: "The Court", type: "person" },
+      {
+        id: "ally",
+        kind: "relationship",
+        label: "Court",
+        subject: "house",
+        target: "aldric",
+        predicate: "backs",
+        source: "source",
+      },
+    ],
+  });
+  await page
+    .getByRole("button", { name: "Authentication menu" })
+    .first()
+    .click();
+  await page.getByText(/App and offline writing/).click();
+  await page
+    .getByRole("button", { name: "Enable offline writing on this device" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Sync saved work" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await send(page, "Show relationships of King Aldric.");
+  const graph = page.getByRole("region", { name: "Focused relationships" });
+  await graph.getByRole("button", { name: "Focus on The Court" }).click();
+  await graph.getByText("Filter relationships", { exact: true }).click();
+  await graph
+    .getByRole("combobox", { name: "Direction", exact: true })
+    .selectOption("outgoing");
+  await graph.getByRole("button", { name: "Apply filters" }).click();
+  await expect(graph).toContainText("Filter relationships · filtered");
+  await graph.getByRole("button", { name: "Keep view on this device" }).click();
+  await expect(graph).toContainText("View kept on this device.");
+  await page.reload();
+  await graph.getByRole("button", { name: "Resume saved view" }).click();
+  await expect(graph).toContainText("Relationships of The Court");
+  await expect(
+    graph.getByRole("combobox", { name: "Direction", exact: true }),
+  ).toHaveValue("outgoing");
+  await graph.getByRole("button", { name: /Previous focus/ }).click();
+  await expect(graph).toContainText("Relationships of King Aldric");
+  expect(state.calls.filter((c) => c.path.endsWith("/generate"))).toHaveLength(
+    1,
+  );
 });
 
 test("device versions survive reload and a lost proposal acknowledgement without regenerating", async ({

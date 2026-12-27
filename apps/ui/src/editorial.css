@@ -189,6 +189,10 @@
 .worldbuilder .wb-relations button { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .wb-relations .wb-chips { margin-block: .35rem; }
 .wb-relations form input { flex: 1 1 12rem; }
+.wb-edge-filters summary { cursor: pointer; color: var(--brand); padding-block: .55rem; }
+.wb-edge-filters form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .45rem; }
+.worldbuilder .wb-edge-filters label { display: grid; gap: .3rem; margin: 0; }
+.wb-edge-filters .wb-chips { grid-column: 1 / -1; }
 .wb-edge {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

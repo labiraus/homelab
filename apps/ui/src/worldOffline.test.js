@@ -111,7 +111,8 @@ describe("Durable account-separated authoring", () => {
       predicate: "helps",
     };
     const records = [
-      { id: "a", kind: "entity", label: "A" },
+      { id: "a", kind: "entity", label: "A", type: "faction" },
+      { id: "faction", kind: "type", label: "Faction" },
       { id: "b", kind: "entity", label: "B" },
       { id: "s", kind: "source", label: "Book" },
       { ...edge, id: "gone", until: "9223372036854775806" },
@@ -132,7 +133,26 @@ describe("Durable account-separated authoring", () => {
       records: [{ id: "first" }],
       labels: { a: "A", b: "B", s: "Book" },
       offline: true,
+      predicates: ["helps"],
+      neighborTypes: { faction: "Faction" },
     });
+    for (const filter of [
+      "direction=outgoing",
+      "predicate=other",
+      "neighborType=place",
+    ]) {
+      const empty = await worldRequest(
+        path + "&" + filter,
+        undefined,
+        {},
+        offline,
+      );
+      expect(empty).toMatchObject({
+        total: 0,
+        records: [],
+        predicates: ["helps"],
+      });
+    }
     await expect(
       worldRequest(
         path.replace("revision=4", "revision=3"),

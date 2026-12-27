@@ -129,7 +129,8 @@ changes/review/publication, reasoning, private definitions/sessions/generations,
 shared conversations, established accounts, activity and cross-world search.
 The [connections route](../../docs/worldbuilder/api.md#scoped-connection-traversal)
 accepts `kind=relationship` for paged incoming and outgoing edges with names
-resolved from the same visible snapshot.
+resolved from the same visible snapshot. Direction, predicate and neighbour
+type filters apply before paging.
 The [draft preview](../../docs/worldbuilder/api.md#draft-comparison) checks
 operations against the original snapshot and lists scoped dependencies without
 saving a change or invoking inference.

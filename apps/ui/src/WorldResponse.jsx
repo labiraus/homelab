@@ -171,7 +171,7 @@ function SourcePreview({ api, path, scope, onInspect, onResolve, onFocus }) {
 
 // Use only the submitted question and pinned canon previews. Model prose is
 // neither a record identifier nor evidence of a relationship.
-function AnswerSources({ message, api, path, onInspect, onExplore }) {
+function AnswerSources({ message, api, path, onInspect, onExplore, bookmark }) {
   const { result, scope, question } = message;
   const [previews, setPreviews] = useState(new Map());
   const [view, setView] = useState({});
@@ -263,6 +263,7 @@ function AnswerSources({ message, api, path, onInspect, onExplore }) {
         <WorldRelationships
           key={view.selection ?? 0}
           focusOnOpen={!!view.selection}
+          bookmark={bookmark}
           api={api}
           path={path}
           scope={scope}
@@ -444,6 +445,11 @@ export default function WorldResponse({
         <p className="wb-muted">No published sources returned.</p>
       )}
       <AnswerSources
+        bookmark={
+          conversationId && library && message.id
+            ? `${path}/relationship-view/${JSON.stringify([conversationId, message.id, message.scope.revision, message.scope.timeline, String(message.scope.at ?? "")])}`
+            : undefined
+        }
         message={message}
         api={api}
         path={path}
