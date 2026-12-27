@@ -192,7 +192,40 @@ Do not print tokens, change global account selection or force-push around a refu
 
 ## Network Instability
 
-Install the watchdog script and `systemd` timer on Proxmox:
+When a host disappears for several seconds about once a minute, compare
+carrier changes to the watchdog log and Corosync membership. A watchdog
+reset itself produces a kernel link-down message. On `proxmox-node2`,
+`nic0` has no address. The default route uses `vmbr0`.
+
+```bash
+ip -br address
+ip route show default
+ls /sys/class/net/vmbr0/brif
+journalctl -b -t net-watchdog -o short-iso -n 20
+journalctl -b -k -g 'NIC Link|Hardware Unit Hang' -o short-iso -n 20
+journalctl -b -u corosync -n 20
+cat /sys/class/net/nic0/carrier_down_count
+ping -I vmbr0 -c 3 -W 2 "$(ip route show default dev vmbr0 | awk 'NR == 1 {print $3}')"
+```
+
+If a stale script pings the unnumbered member, stop `network-watch.timer`
+and let any in-flight run finish. Compare the deployed script with
+[`network-watch.sh`](../scripts/network-watch.sh). Verify the first bridge
+member in the script's glob order is the intended physical uplink. Keep
+the previous file locally for rollback. After installing the script and
+restarting the timer, verify several runs, a steady carrier counter and
+full membership from another host.
+
+Investigate Intel `e1000e` hardware hangs separately using the prior boot
+journal and `ethtool -k nic0`. If the driver reports repeated hardware
+unit hangs, record the current features first. The
+[Proxmox support workaround](https://forum.proxmox.com/threads/pve-6-4-crashing-frequently-with-e1000e-detected-hardware-unit-hang.95450/)
+is a runtime trial of `ethtool -K nic0 tso off gso off`. Check the guest
+path, CPU load and logs afterwards. Restore the recorded settings if the
+trial fails. Recheck on the next kernel before making any persistent change.
+
+Install the watchdog script and timer on the intended host. For example,
+on `proxmox-node4` use the following commands.
 
 ```bash
 scp scripts/network-watch.sh root@proxmox-node4:/usr/local/sbin/network-watch.sh

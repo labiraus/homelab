@@ -1,7 +1,11 @@
 # Authentication
 
-Google authenticates browser users through the selected proxy. External authorizes the
-normalized email against `auth.users`, then checks current world authority.
+The [GHCR proxy settings](../helm/bootstrap/flux-infra/values-ghcr.yaml)
+select Pomerium for Google login. The [app settings](../helm/bootstrap/flux-apps/values-ghcr.yaml)
+also select Pomerium for native MCP OAuth. Clients registered with the
+previous issuer must register again, sign in and approve access.
+External checks the normalized email against `auth.users`, then verifies
+current world authority.
 Native MCP clients use the same public issuer URL across the [Pomerium migration](#pomerium-cutover).
 Metadata discovery, Google login and authenticated tool execution are distinct gates.
 
@@ -70,14 +74,20 @@ latest retained audience/device limitations are in [status](status.md).
 
 ## Google callback 403
 
-When oauth2-proxy reports `CSRF token mismatch` on `/oauth2/callback`, compare
+Check the running image first. The Service name remains
+`homelab-oauth2-proxy` for both providers. With Pomerium, check that a
+fresh browser reaches `/.pomerium/sign_in`, then Google with the expected
+callback. Verify the Data Broker connection and the external account lookup.
+Keep callback parameters, cookies and codes private.
+
+The following checks apply to the legacy provider. When oauth2-proxy reports `CSRF token mismatch` on `/oauth2/callback`, compare
 the times and paths of other 302 responses between login and callback. A
 background request for `/sw.js` or `/favicon.ico` can also start Google login.
 A shared CSRF cookie then replaces the one needed by the first callback.
 Keep callback query strings, redirect locations, cookie values and OAuth
 credentials out of diagnostics.
 
-The [browser proxy](../helm/infra/oauth2-proxy/values.yaml) uses
+The [legacy browser proxy](../helm/infra/oauth2-proxy/values.yaml) uses
 [per-request CSRF cookies](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview/).
 It keeps Secure, HttpOnly and SameSite=Lax. The configured limit is eight
 existing cookies. In v7.15.5 the proxy prunes before setting the newest cookie,
