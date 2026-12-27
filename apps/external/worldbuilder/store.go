@@ -90,7 +90,7 @@ func (s *Store) lockWorld(ctx context.Context, world, actor string) (*scope, err
 	sc.world.Role = sc.role
 	sc.world.Superuser = sc.superuser
 	sc.world.SemanticSearch = s.Vector != nil && s.Budget != nil
-	sc.world.Capabilities = map[string]bool{"establishedAccounts": true, "conversations": true, "conversationText": true, "reasonReferences": true, "guides": true, "sandbox": true, "offlineDrafts": true, "suggest": true, "author": sc.can("author"), "administer": sc.can("author"), "configurePublication": sc.superuser}
+	sc.world.Capabilities = map[string]bool{"establishedAccounts": true, "conversations": true, "conversationText": true, "reasonReferences": true, "guides": true, "sandbox": true, "offlineDrafts": true, "suggest": true, "changePreview": true, "author": sc.can("author"), "administer": sc.can("author"), "configurePublication": sc.superuser}
 	locked = true
 	return sc, nil
 }
@@ -263,6 +263,26 @@ func (sc *scope) change(ctx context.Context, id string) (Change, error) {
 	}
 	return c, err
 }
+
+// checkDraft runs the same snapshot, identity and policy checks for a preview
+// and a save. It neither reserves an ID nor makes a review decision.
+func (sc *scope) checkDraft(ctx context.Context, before Snapshot, operations []Operation) error {
+	after, err := Apply(before, operations)
+	if err != nil {
+		return err
+	}
+	if err = sc.validateDefaultTimeline(after); err != nil {
+		return err
+	}
+	if err = sc.validateIdentity(ctx, operations); err != nil {
+		return err
+	}
+	if err = sc.checkPolicyEdit(before, after); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (sc *scope) propose(ctx context.Context, c Change) (Change, error) {
 	if !sc.can("author", "reader") {
 		return c, forbidden
@@ -290,17 +310,7 @@ func (sc *scope) propose(ctx context.Context, c Change) (Change, error) {
 	if err != nil {
 		return c, err
 	}
-	after, err := Apply(before, c.Operations)
-	if err != nil {
-		return c, err
-	}
-	if err = sc.validateDefaultTimeline(after); err != nil {
-		return c, err
-	}
-	if err = sc.validateIdentity(ctx, c.Operations); err != nil {
-		return c, err
-	}
-	if err = sc.checkPolicyEdit(before, after); err != nil {
+	if err = sc.checkDraft(ctx, before, c.Operations); err != nil {
 		return c, err
 	}
 	c.RequiredApprovals, err = sc.requiredApprovals(ctx)

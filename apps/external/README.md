@@ -130,6 +130,9 @@ shared conversations, established accounts, activity and cross-world search.
 The [connections route](../../docs/worldbuilder/api.md#scoped-connection-traversal)
 accepts `kind=relationship` for paged incoming and outgoing edges with names
 resolved from the same visible snapshot.
+The [draft preview](../../docs/worldbuilder/api.md#draft-comparison) checks
+operations against the original snapshot and lists scoped dependencies without
+saving a change or invoking inference.
 Generation releases the world lock during model calls, then verifies current
 membership and mutable state before recording a result. Shared messages preserve
 the writer's text separately from generation context in their request JSON.

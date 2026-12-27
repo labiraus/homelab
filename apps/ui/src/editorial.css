@@ -148,6 +148,28 @@
 .wb-source-preview h4 { margin-block: .5rem; }
 .wb-source-preview .wb-prose { max-height: 8rem; overflow-y: auto; }
 .worldbuilder .wb-source-preview button + button { margin-inline-start: .6rem; }
+.wb-impact { margin-block: .75rem; overflow-wrap: anywhere; }
+.wb-impact:has([aria-expanded="true"]), .wb-impact:has(.wb-impact-row) {
+  background: var(--surface-muted);
+  border-radius: .65rem;
+  padding: .75rem;
+}
+.wb-impact h5 { font: 400 1.2rem "IBM Plex Serif", Georgia, serif; margin-block: .75rem; }
+.wb-impact p { margin-block: .5rem; }
+.wb-impact .wb-chips { gap: .15rem; }
+.worldbuilder .wb-impact button { white-space: normal; overflow-wrap: anywhere; }
+.wb-impact-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: .45rem;
+  padding: .65rem;
+  background: var(--surface);
+  margin-bottom: .4rem;
+  border-radius: .35rem;
+}
+.wb-impact-row strong { grid-column: 1 / -1; }
+.wb-impact-row small { display: block; color: var(--muted); }
+.wb-impact-row > div:last-child { border-inline-start: 2px solid var(--brand); padding-inline-start: .6rem; }
 .wb-relations {
   container-type: inline-size;
   margin-block: 1rem;

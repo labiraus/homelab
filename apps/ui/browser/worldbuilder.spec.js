@@ -209,6 +209,15 @@ test("independent browser users propose, review, publish and keep private storie
     editor.getByRole("region", { name: "Canon visualisations", exact: true }),
   ).not.toContainText("Dates use Harbour calendar");
   await navigate(editor, "Drafts & Proposals");
+  const impact = editor.getByRole("region", { name: "Change preview" });
+  await impact.getByRole("button", { name: "Preview consequences" }).click();
+  await expect(impact).toContainText("Draft rules passed at revision 1");
+  await expect(impact).toContainText("Pilgrim");
+  await expect(impact).toContainText("-9223372036854775808");
+  await expect(impact).toContainText("9223372036854775807");
+  await impact.getByRole("button", { name: "Source · Author notes" }).click();
+  await expect(notes).toContainText("Author notes");
+  await notes.getByRole("button", { name: "Close inspector" }).click();
   await editor
     .getByRole("button", { name: "Save draft proposal", exact: true })
     .click();

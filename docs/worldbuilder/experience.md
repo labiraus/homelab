@@ -194,13 +194,21 @@ the prior page. **Open in Explore** opens the selected entity at the same pin.
 workspace overview still loads up to 500 records independently of Explore filters.
 An offline device can derive focused pages from a complete download at that pin.
 
+**Preview consequences** is available on working proposals and staged manual
+edits when the world advertises `changePreview`. Opening the panel sends the edits
+for a [read-only check](api.md#draft-comparison). It updates as edits change.
+The panel distinguishes published fields, proposed values, dependency links,
+out-of-scope edits, stale revisions and validation failures. For an inline save
+with a complete open preview, it compares the server’s saved diff to the preview.
+The proposal review remains available if reading the comparison fails.
+
 Unsaved candidate edits and comparisons remain memory-only across mounted thread/
 section navigation and polling. Refresh/world exit can lose them. Explicit device
 saves use the separate durable queue; receipts distinguish queued from server-saved.
 No durable candidate-version or task-to-proposal-link endpoint is implied.
 
 Still-required experience work includes filtering relationships by the requested
-predicate or entity type, presenting the consequences of changes in the response,
+predicate or entity type, evaluating narrative consequences with real models,
 restoring selections across reloads, durable candidate history and task links.
 Broader semantic consequence/uncertainty quality requires a real model. The six
 journeys below are acceptance requirements, not blanket claims of completion.

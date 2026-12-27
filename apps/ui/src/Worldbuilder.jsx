@@ -1,3 +1,4 @@
+import WorldChangePreview from "./WorldChangePreview.jsx";
 import WorldSyncStatus from "./WorldSyncStatus.jsx";
 import useLocalWriting from "./useLocalWriting.js";
 import WorldSceneState from "./WorldSceneState.jsx";
@@ -566,6 +567,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
   const [operations, setOperations] = useState([]),
     [reason, setReason] = useState("");
   const [stagedRevision, setStagedRevision] = useState(null);
+  const [stagedScope, setStagedScope] = useState(null);
   const [stagedBefore, setStagedBefore] = useState({});
   const [reconcileTarget, setReconcileTarget] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -605,6 +607,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
       operations,
       reason,
       stagedRevision,
+      stagedScope,
       stagedBefore,
       scene,
       manualPin,
@@ -614,6 +617,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
       operations,
       reason,
       stagedRevision,
+      stagedScope,
       stagedBefore,
       scene,
       manualPin,
@@ -628,6 +632,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
       setReason(v.reason || "");
       setStagedRevision(v.stagedRevision ?? null);
       setStagedBefore(v.stagedBefore || {});
+      setStagedScope(v.stagedScope || null);
       if (v.scene) setScene(v.scene);
       setManualPin(v.manualPin || null);
     },
@@ -816,6 +821,11 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
     }
     if (!operations.length) {
       setStagedRevision(canon.revision);
+      const filters = new URLSearchParams(canonFilters);
+      setStagedScope({
+        timeline: canon.timeline || filters.get("timeline"),
+        at: filters.get("at") ?? "",
+      });
       setStagedBefore(
         Object.fromEntries(
           [...catalog, ...canon.records].map((r) => [r.id, r]),
@@ -839,6 +849,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
     proposalRetry.current = null;
     setOperations([]);
     setStagedRevision(null);
+    setStagedScope(null);
     await reload();
   }
   async function resume(s) {
@@ -1321,6 +1332,10 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                         })),
                       );
                       setStagedRevision(result.baseRevision);
+                      setStagedScope({
+                        timeline: result.timeline,
+                        at: result.at ?? "",
+                      });
                       setStagedBefore(before);
                       setReason(result.answer.slice(0, 2000));
                       setCanon(original);
@@ -2211,6 +2226,24 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                         </button>
                       </div>
                     ))}
+                    {operations.length > 0 &&
+                      stagedScope &&
+                      canon.world.capabilities?.changePreview && (
+                        <WorldChangePreview
+                          api={api}
+                          path={path}
+                          operations={operations}
+                          scope={{
+                            ...stagedScope,
+                            worldId,
+                            revision: stagedRevision,
+                          }}
+                          onInspect={(source) => {
+                            inspectorReturn.current = document.activeElement;
+                            setInspector(source);
+                          }}
+                        />
+                      )}
                     <label>
                       Reason for change
                       <input

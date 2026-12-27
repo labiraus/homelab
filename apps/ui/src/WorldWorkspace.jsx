@@ -168,9 +168,11 @@ export default function WorldWorkspace({
               {
                 id: `${m.id}-result`,
                 role: "assistant",
-                intent: Object.keys(workflows).find(
-                  (k) => workflows[k] === input.workflow,
-                ),
+                intent:
+                  input.intent ??
+                  Object.keys(workflows).find(
+                    (k) => workflows[k] === input.workflow,
+                  ),
                 text: m.result.answer,
                 question: input.text ?? input.question,
                 scope: pin,
@@ -397,6 +399,7 @@ export default function WorldWorkspace({
     messageId,
     refining,
     question,
+    submittedIntent,
   ) {
     const candidateScope = {
       worldId: scope.worldId,
@@ -409,6 +412,8 @@ export default function WorldWorkspace({
         id: messageId ? `${messageId}-result` : crypto.randomUUID(),
         role: "assistant",
         intent:
+          submittedIntent ||
+          input.intent ||
           Object.keys(workflows).find((k) => workflows[k] === input.workflow) ||
           "ask",
         scope: candidateScope,
@@ -566,7 +571,7 @@ export default function WorldWorkspace({
       } else
         result = await api(`${path}/reason`, input, { signal: request.signal });
       if (!request.signal.aborted) {
-        candidate(result, input, threadId, messageId, refining, text);
+        candidate(result, input, threadId, messageId, refining, text, resolved);
         setRefinement(null);
         if (refining) setIntent("auto");
       }
@@ -785,6 +790,7 @@ export default function WorldWorkspace({
                   api={api}
                   path={path}
                   canEdit={canEdit}
+                  changePreview={canon.world.capabilities?.changePreview}
                   archived={canon.world.archived}
                   session={session}
                   onInspect={onInspect}

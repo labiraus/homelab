@@ -204,6 +204,8 @@ async function fixture(page, options = {}) {
               ]
             : [],
       };
+      if (body.workflow === "canon_proposal" && options.operations)
+        data.operations = options.operations;
       if (saved) {
         saved.result = data;
         saved.status = "complete";
@@ -212,6 +214,34 @@ async function fixture(page, options = {}) {
           body: `event: result\ndata: ${JSON.stringify(data)}\n\n`,
         });
       }
+    } else if (url.pathname.endsWith("/changes/preview")) {
+      data = {
+        baseRevision: body.baseRevision,
+        currentRevision: world.revision,
+        timeline: body.timeline,
+        at: body.at,
+        outsideScope: [],
+        records: body.operations.map((op) => ({
+          id: op.id,
+          before: records.find((r) => r.id === op.id) || null,
+          after: op.record || null,
+        })),
+        related: records.filter((r) => r.kind === "event"),
+        total: 1,
+      };
+    } else if (url.pathname.endsWith("/diff")) {
+      const change = changes.find(
+        (c) => c.id === url.pathname.split("/").at(-2),
+      );
+      if (change)
+        data = {
+          baseRevision: change.baseRevision,
+          records: change.operations.map((op) => ({
+            id: op.id,
+            before: records.find((r) => r.id === op.id) || null,
+            after: op.record || null,
+          })),
+        };
     } else if (url.pathname.endsWith("/changes")) {
       if (body) {
         changes.push({
@@ -372,6 +402,84 @@ for (const width of [320, 390, 768, 1024, 1440])
       });
       await graph.getByRole("button", { name: /Previous focus/ }).click();
       await expect(graph).toContainText("Relationships of King Aldric");
+    });
+
+    test(`change consequences ${theme} ${width}px require intent, evidence and explicit save`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const state = await fixture(page, {
+        world: {
+          role: "author",
+          capabilities: { conversations: true, changePreview: true },
+        },
+        operations: [
+          {
+            action: "put",
+            id: "aldric",
+            record: {
+              kind: "entity",
+              id: "aldric",
+              label: "King Aldric",
+              type: "person",
+              attributes: { description: "Survived the battle." },
+            },
+          },
+        ],
+      });
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+      }, theme);
+      await send(page, "Actually, King Aldric survived the Battle of Ashfall.");
+      await page
+        .getByRole("button", { name: "Prepare a draft change" })
+        .click();
+      expect(state.calls.some((c) => c.path.endsWith("/generate"))).toBe(false);
+      await page.getByRole("button", { name: "Send message" }).click();
+      const answer = page.getByRole("article", { name: "change response" });
+      const preview = answer.getByRole("region", { name: "Change preview" });
+      await preview
+        .getByRole("button", { name: "Preview consequences" })
+        .click();
+      await expect(preview).toContainText(
+        "The last ruler of the northern houses.",
+      );
+      await expect(preview).toContainText("Survived the battle.");
+      await preview
+        .getByRole("button", { name: "Event · Battle of Ashfall" })
+        .click();
+      const inspector = page.getByLabel("Source inspector", { exact: true });
+      await expect(inspector).toContainText("Revision 7 · main");
+      await inspector.getByRole("button", { name: "Close inspector" }).click();
+      await answer
+        .getByRole("textbox", { name: "Description", exact: true })
+        .fill("Returned alive at dawn.");
+      await expect(preview).toContainText("Returned alive at dawn.");
+      expect(state.changes).toHaveLength(0);
+      await expect(page.locator(".wb-composer")).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      await preview.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath(`change-${theme}-${width}.png`),
+      });
+      await answer.getByLabel("Proposal reason").fill("Revise the succession");
+      await answer
+        .getByRole("button", { name: "Save AI candidate as draft" })
+        .click();
+      await expect(preview).toContainText(
+        "The saved proposal matches the preview.",
+      );
+      await answer
+        .getByRole("button", { name: "Continue to proposal review" })
+        .click();
+      await page.getByRole("button", { name: "Back to conversation" }).click();
+      await expect(answer).toContainText("Returned alive at dawn.");
+      expect(state.changes).toHaveLength(1);
+      expect(
+        state.calls.filter((c) => c.path.endsWith("/generate")),
+      ).toHaveLength(1);
     });
 
     test(`creative journey ${theme} ${width}px preserves edited shared tasks through review`, async ({

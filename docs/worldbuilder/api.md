@@ -89,6 +89,7 @@ All paths below are relative to `/api/worlds`. JSON bodies reject unknown fields
 | POST `/{world}/restore` | `{id: UUID, baseRevision, targetRevision, reason}`; draft compensation for an older revision, up to 100 operations; fresh review required |
 | POST `/{world}/timeline-branches` | `{id: UUID, baseRevision, parentRevision, parentTimeline, timeline, label, reason}`; complete snapshot branch draft, up to 99 copied timeline records plus its descriptor; [shared catalog and governance contract](#snapshot-branches) |
 | GET `/{world}/timelines/{timeline}/origin` | Optional `revision` (default current); published branch creation request/revision and copied-ID map, or `null` for an ordinary isolated timeline; absent historical timeline returns 404 |
+| POST `/{world}/changes/preview` | Read-only [draft comparison](#draft-comparison) at an explicit base, timeline and optional exact time |
 | GET `/{world}/changes/{id}/diff` | Complete proposal before/after at its immutable base revision |
 | GET `/{world}/changes/{id}/reconciliation` | Original/current/proposed records, record-level conflicts and cross-record validation finding |
 | POST `/{world}/changes/{id}/rebase` | `{id: UUID, baseRevision, reason, resolutions: {recordId: current/proposed}}`; `baseRevision` is the preview current revision; creates a fresh draft |
@@ -206,6 +207,29 @@ Each part rechecks active identity, current membership, archive state and story 
 `WORLDBUILDER_JOBS_ENABLED` is false by default in external and orchestrator. External also requires AI configuration, explicit allowance and current schema 10. The worker authenticates using a dedicated `WORLDBUILDER_JOB_TOKEN` (minimum 32 bytes) and verified distinct mesh principal. Only the fixed `POST /api/worldbuilder-jobs/run` accepts `{worldId,jobId}`; human headers cannot invoke it. Orchestrator receives no prompts, AI token or canon-write credential. `worldbuilder-generation` JetStream / `worldbuilder.generation.requested` carries IDs and schema version, uses a transactional outbox/stable message ID, and durable consumer `worldbuilder-generation-v1` acknowledges only terminal jobs. Each request performs at most one part; pending work is negatively acknowledged for continuation.
 
 A claim expires after 90 seconds. With no ledger reservation for its next part, recovery can safely queue that unstarted part again. With a reservation, expired work becomes `uncertain` and is never inferred again automatically. Failures/cancellations preserve completed parts and charged allowances. The user must inspect them before intentionally creating a new request ID. A lost database commit acknowledgement is resolved against actual checkpoint state before broker acknowledgement. Seven-day broker retention is not permanent dispatch storage; PostgreSQL jobs/outbox remain recovery authority. See [broker and generation recovery](../recovery.md#broker-and-generation-recovery).
+
+## Draft comparison
+
+Worlds advertising `capabilities.changePreview` accept `POST /api/worlds/{world}/changes/preview`
+with `{baseRevision, timeline, at?, operations}` and optional `limit` and `offset`.
+Readers and Authors can inspect 1–100 draft operations. The request uses the
+same world membership, archive and snapshot checks as proposal creation.
+It creates no proposal, review, audit entry, outbox event or model request.
+
+The response includes `baseRevision`, `currentRevision`, `timeline`, optional `at`,
+complete changed `records` with before and after values, and `outsideScope` IDs
+for edits whose published or proposed side falls outside the pin. Unchanged
+records are omitted. The paged `related` list and `total` cover visible published
+records referenced by either side, plus records pointing at affected IDs,
+subjects or targets. The order is by ID. These links describe possible impacts.
+No inferred dependency is inserted into the change.
+
+A stale base returns its historical comparison and the current revision.
+Only a matching base runs the full-snapshot checks shared with draft creation.
+A failed rule appears as `validationError`. Malformed requests, unavailable
+snapshots and access failures use ordinary HTTP errors. Saving still requires
+a fresh check, a reason and an explicit request ID. The saved proposal diff
+remains authoritative for review.
 
 ## Advisory consistency and proposal review
 

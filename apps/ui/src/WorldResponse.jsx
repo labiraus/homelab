@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import WorldChangePreview from "./WorldChangePreview.jsx";
 import WorldRelationships from "./WorldRelationships.jsx";
 import WorldDraftArtifact from "./WorldDraftArtifact.jsx";
 import { Findings } from "./WorldFindings.jsx";
@@ -309,6 +310,7 @@ export default function WorldResponse({
   api,
   path,
   canEdit,
+  changePreview,
   archived,
   session,
   onInspect,
@@ -453,6 +455,17 @@ export default function WorldResponse({
           operations={proposal ? operations : result.operations}
         />
       )}
+      {proposal && canEdit && changePreview && operations.length > 0 && (
+        <WorldChangePreview
+          api={api}
+          path={path}
+          operations={operations}
+          scope={{ ...message.scope, revision: result.baseRevision }}
+          onInspect={onInspect}
+          savedId={receipt?.id}
+          local={receipt?.local}
+        />
+      )}
       {error && <p role="alert">{error}</p>}
       {saved && (
         <p role="status">
@@ -498,7 +511,9 @@ export default function WorldResponse({
               </button>
               <button
                 disabled={editing || !operations.length}
-                onClick={() => onEdit({ ...result, operations })}
+                onClick={() =>
+                  onEdit({ ...result, operations, at: message.scope.at })
+                }
               >
                 Edit draft in structured editor
               </button>
