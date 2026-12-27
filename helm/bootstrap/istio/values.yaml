@@ -59,4 +59,4 @@ pilot:
   autoscaleMin: 1
   autoscaleMax: 3
   env:
-    PILOT_ENABLE_ALPHA_GATEWAY_API: "true"
+    PILOT_ENABLE_ALPHA_GATEWAY_API: "false"

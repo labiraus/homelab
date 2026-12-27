@@ -17,6 +17,13 @@ schema exporter and mesh fixture read the same URL and version. Check the
 `istio` HelmRepository in `flux-system` separately from the last successful
 HelmRelease. A failed index refresh can leave old releases reporting Ready.
 
+Keep the alpha Gateway API watch disabled in both the parent and Istio
+wrapper. Gateway API 1.6.3 standard serves UDPRoute at v1. The
+[Istio 1.31.6 alpha collection](https://github.com/istio/istio/blob/1.31.6/pkg/config/schema/collections/collections.gen.go)
+requests v1alpha2 and blocks discovery readiness while its informer retries.
+Check the served versions and the new istiod Pod's cache sync logs before
+advancing the mesh. Verify the public HTTPRoutes after reconciliation.
+
 ## Read-only discovery
 
 Verify the intended context, actual installed identities and source revisions first:
