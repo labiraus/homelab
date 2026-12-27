@@ -1,9 +1,10 @@
 # Status and evidence
 
-**27 December 2026 · Worldbuilder progress.** The local build includes change
-previews, filtered relationship answers and opt-in device history. Next,
-[verify recovery on real devices](#work-that-can-proceed-without-cluster-access)
-and design how people can carry selected drafts between devices.
+**27 December 2026 · Worldbuilder progress.** A writer can transfer one kept
+draft to another browser, apply relationship filters suggested by the question
+and preview changes alongside another reader. Next, [verify recovery on real
+devices](#work-that-can-proceed-without-cluster-access) and check the deployed
+journeys with separate accounts.
 
 **Release blocked on manual cluster repair.** On 26 December the database writer
 had no serving endpoint and CNPG reported its last successful backup on 19 November.
@@ -27,7 +28,7 @@ a published artifact and a working deployment answer different questions.
 | --- | --- | --- |
 | M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–010 and dedicated roles](../sql/worldbuilder/README.md). Production reached schema 10 in October. | Verify the recovered writer, grants, fresh backup and restore. Inventory any external Cassandra consumers before considering retirement. |
 | M2–3 · Canon and governance | [Typed records](../apps/external/worldbuilder/domain.go), exact fictional time, calendars, reviewed snapshot branches and immutable accounts. [Publication](../apps/external/worldbuilder/store.go) validates and commits the revision, projection, audit and outbox atomically. | Exercise the current Author/Reader and Administrator policy with distinct people. Older operator self-review predates this policy. |
-| M4 · Workspace and editor | Manual editing, history, [draft previews](worldbuilder/api.md#draft-comparison), review and search work without AI. Shared threads retain final answers. [Device storage](worldbuilder/experience.md#device-lifecycle) can retain working versions, graph selections and proposal receipts. | Edits that users have not explicitly kept can disappear on reload. Cross-device history and testing on real phones remain open. |
+| M4 · Workspace and editor | Manual editing, history, [draft previews](worldbuilder/api.md#draft-comparison), review and search work without AI. Shared threads retain final answers. [Device storage](worldbuilder/experience.md#device-lifecycle) can retain working versions, graph selections and proposal receipts. | Edits that users have not explicitly kept can disappear on reload. Automatic sync of kept versions and testing on real phones remain open. |
 | M5 · Reasoning, retrieval and MCP | [Five reasoning workflows](../apps/processor/src/worldbuilder.ts), lexical canon reads, [index reconstruction](testing.md#canon-index-fixture) and signed [MCP delegation](worldbuilder/api.md#scoped-mcp-delegation) for reads and drafts. | Verify the intended MCP build and client, deployed index recovery and human-scored model quality. Canon semantic ranking and the independent inference proxy are opt-in. |
 | M6–7 · Stories and outcomes | Private pinned sessions, versioned turns and [durable jobs](worldbuilder/api.md#durable-creative-generations). [Browser tests](../apps/ui/browser/worldbuilder.spec.js) cover resume, reconciliation, two independent approvals, publication and scoped search, plus branch origin. | Repeat with actual users and model output. Verify long-running continuity, privacy and the published outcome in the recovered deployment. |
 | M8 · Recovery and cutover | Restore, mesh, monitoring and [versioned storage migration](storage.md) have disposable tests and selected historical rehearsals. Application and backup defaults retain MinIO. | Production resilience, SeaweedFS cutover and off-host recovery remain open. Source data and rollback paths stay intact. |
@@ -41,9 +42,9 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
 
 | Journey | Implemented and tested locally | Remaining limit |
 | --- | --- | --- |
-| 1 and 4 · Ask and explore | [Focused relationship answers](worldbuilder/api.md#scoped-connection-traversal) work beyond the 500-record overview. Users can filter by direction, predicate and entity type, inspect evidence, return from Explore or keep a view on the device. | English cues and the first four citations suggest the focus. Two [influence questions](worldbuilder/experience.md#journey-4--explore-relationships-visually) offer a reversible filter for a unique match. Ambiguous choices and other predicates stay manual. |
+| 1 and 4 · Ask and explore | [Focused relationship answers](worldbuilder/api.md#scoped-connection-traversal) work beyond the 500-record overview. Users can filter by direction, predicate and entity type, inspect evidence, return from Explore or keep a view on the device. | English cues and the first four citations suggest the focus. Active and passive English questions covering five verbs offer a filter for a unique match. Ambiguous choices and other predicates stay manual. |
 | 3 · Propose a consequential change | [Preview consequences](worldbuilder/api.md#draft-comparison) shows changed fields, linked records, stale revisions, rule violations and edits outside the requested scope before saving. Saving with a complete preview open in the conversation checks the saved diff against it. | Links flag records worth checking. They cannot establish unwritten narrative consequences. |
-| 2 and 6 · Create and recover | On a saved result, users who enable offline writing can keep versions, restore working edits and follow a synced proposal receipt. Lost acknowledgements reuse the original ID and payload. | Device copies are account-bound. Dismissing the receipt removes its link. There is no automatic cross-device history. |
+| 2 and 6 · Create and recover | On a saved result, users who enable offline writing can keep versions, [transfer one draft](worldbuilder/experience.md#moving-a-draft-between-devices), restore working edits and follow a synced proposal receipt. Lost acknowledgements reuse the original ID and payload. | Device copies are account-bound. Dismissing the receipt removes its link. There is no automatic cross-device history. |
 | 5 · Play and propose outcomes | Private versioned sessions, reconciliation and independent review have API browser coverage. | Real model continuity, multi-user privacy and production acceptance remain open. |
 
 **Next product work**
@@ -52,16 +53,17 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
    after restart. Interrupt a save, reconnect and verify one proposal and no
    repeated inference. Check install, window size, account switching, keyboard,
    dictation, TalkBack and service-worker updates with unsaved writing. Follow with iOS.
-2. **Design cross-device history.** Decide which versions are personal and
-   which may be explicitly shared. Specify retention, access revocation,
-   stable result-to-proposal links and conflict handling. Preserve private play
-   isolation. Include migrations, backup seed, full checksums and physical
-   restore inventory if the design adds tables.
-3. **Extend relationship coverage.** Collect paraphrases for the
-   [Ashfall questions](../evals/worldbuilder/README.md) and examples using
-   other published predicates. Test duplicate names and reversed direction
-   before expanding which questions suggest filters. Measure incorrect
-   suggestions separately from questions that require manual selection.
+2. **Test a transfer between real devices.** Open the same saved answer on
+   two devices. Copy just one version, check its exact dates and verify that
+   neither private play nor a delivery request moved with it. Revoke access
+   and check that the server refuses a save. Downloaded files remain personal
+   copies. Automatic sync and shared history need a separate decision about
+   retention, revocation, proposal links and conflicts. If that adds tables,
+   update migrations, backup seeds, checksums and physical restore inventory.
+3. **Score real questions.** Use the [Ashfall cases](../evals/worldbuilder/README.md)
+   to compare what the model cites with the graph's published relationships.
+   Track incorrect filter suggestions separately from manual selection.
+   Include reversed directions, unfamiliar labels and truncated context.
 
 ### Restore service and verify the release
 
@@ -118,9 +120,11 @@ evidence covers only the indicated artifacts and revisions.
 | --- | --- |
 | 27 Dec 2026 public CI at `d182d8a` | [Hosted validation](https://github.com/labiraus/homelab/actions/runs/52132602518/job/161202736992) passed classifier tests and failed availability at 15:47 UTC. `attempts[0].ok` was false. MCP discovery served `0.0.0-uat.38179885575` with HTTP 200. OAuth issuer discovery returned 503 (`no_healthy_upstream`), as did anonymous and forged-header probes on `/mcp`, `/sse`, `/messages` and `/message`. No authenticated test. |
 | 27 Dec 2026 release configuration at `d182d8a` | Local GHCR values merge, package and render of `flux-apps` with synthetic registry input produced an exact [MCP tag](../helm/bootstrap/flux-apps/templates/mcp.yaml) matching discovery. UI, external, orchestrator and processor track `uat`. The [post-publication check](../.github/workflows/public-endpoints.yml) expects the App MCP run's new version even while the pin remains in place. The installed parent values, reconciliation and cause of the 503s remain unverified. |
-| 27 Dec 2026 Worldbuilder source at `a1e937b` | Production UI build, 115 component tests, 52 [workspace browser cases](../apps/ui/browser/workspace.spec.js) and 12 PWA cases passed. Relationship navigation, change previews and creative review ran at 320, 390, 768, 1024 and 1440 CSS pixels in light and dark themes. The Council case checked both directions, filtering and clearing at 320 pixels without a proposal or repeat generation. Device cases covered reload, selection, version recovery and a lost save acknowledgement. Replies were scripted. Real mobile keyboards and live models remain untested in these runs. |
-| 27 Dec 2026 scripted evaluations at `a03eba3` | Processor build and 68 tests passed, including [12 scripted replies](../apps/processor/test/worldbuilder_eval.test.ts). The processor database and SeaweedFS integration cases were skipped. The [Go fixture test](../apps/external/worldbuilder/evaluation_test.go) passed with the race detector, validating canon records, accepted citations, Council influence direction and Aldric’s survival draft. Live model quality remains unscored. |
-| 27 Dec 2026 disposable API and database | The [PostgreSQL harness](testing.md#real-browser-and-canon-database) passed migrations 001–010, role isolation, all three Chromium journeys, concurrent access during simulated inference, browser consent, restored OAuth grant revocation and all-table restore checksums. [Preview tests](../apps/external/worldbuilder/preview_test.go) checked historical bases, matching saved diffs and unchanged proposal, revision, audit and outbox counts. [Relationship tests](../apps/external/worldbuilder/connections_test.go) covered direction, type, paging, scope and nonmember refusal. Separate OpenSearch and JetStream integrations were skipped. |
+| 27 Dec 2026 Worldbuilder UI at `e3153f9` | Production build, 128 component tests, 53 [workspace browser cases](../apps/ui/browser/workspace.spec.js) and 12 PWA cases passed. Two isolated Chromium profiles transferred one draft to a 320-pixel viewport. A duplicate import kept one copy and left working edits untouched until restore. Directional filters covered five verbs and ambiguity. Graph navigation, previews and creative review ran at five widths in both themes. Scripted replies only. |
+| 27 Dec 2026 scripted evaluations at `a03eba3` | Processor build and 68 tests passed, including [12 scripted replies](../apps/processor/test/worldbuilder_eval.test.ts). Both skipped integrations passed separately against disposable PostgreSQL and SeaweedFS 4.51. The [Go fixture test](../apps/external/worldbuilder/evaluation_test.go) passed with the race detector, validating canon records, accepted citations, Council influence direction and Aldric’s survival draft. Live model quality remains unscored. |
+| 27 Dec 2026 API at `19c4ba8` | The [disposable PostgreSQL harness](testing.md#real-browser-and-canon-database) passed migrations 001–010, role and archive checks, all three Chromium journeys, OAuth consent and grant revocation after restore, and all-table checksums. A [second preview](../apps/external/worldbuilder/preview_test.go) completed while the first transaction remained open. An immediate writer lock failed until release. The [5,000-record benchmark](testing.md#bounded-domain-load) ran 100 iterations at 5.06 ms/op on one CPU and 1.54 ms/op in aggregate with four workers. These are local domain measurements. |
+| 27 Dec 2026 indexing and recovery | The isolated [canon index fixture](testing.md#canon-index-fixture) passed against PostgreSQL, NATS and OpenSearch with synthetic embeddings, actual relay and rebuild, and verified container and volume cleanup. [Three-node JetStream recovery](../scripts/worldbuilder/test-jetstream.sh) passed leader loss, quorum refusal, redelivery, restart and acknowledgement checks. |
+| 27 Dec 2026 release verification | [Public validation](https://github.com/labiraus/homelab/actions/runs/52141043577) passed at `4e78c01`. The [isolated MCP verifier](operations.md#check-an-mcp-release-candidate) accepted the chart and image for `0.0.0-uat.51992151342` from `994c047` on both transports and refused the wrong source revision. Its identity and document services were synthetic. |
 | 27 Dec 2026 MCP test isolation | [TestMain](../apps/mcp/main_test.go) initializes handler metrics once. The [initialize transport test](../apps/mcp/transport_test.go) passed in isolation and the full MCP suite passed three shuffled runs with the race detector. This changes only test setup. |
 | 27 Dec 2026 review of [main 994c047](https://github.com/labiraus/homelab/commit/994c04768bc885e3c5929f65cfc97efec83f3424) | The [first UI run](https://github.com/labiraus/homelab/actions/runs/51990573591) failed on a GitHub 503 during Envoy CRD download. [Helm](https://github.com/labiraus/homelab/actions/runs/51990573555) and all six subsequent app runs passed. Their logs show image and chart pushes including [UI](https://github.com/labiraus/homelab/actions/runs/51992105417), [MCP](https://github.com/labiraus/homelab/actions/runs/51992151342) and [inference including its credential helper](https://github.com/labiraus/homelab/actions/runs/51992142048/job/160762444859). Local retry tests passed and disposable Kubernetes 1.37 accepted 524 resources against 79 CRDs. |
 | 27 Dec 2026 public availability | Five [public validation](https://github.com/labiraus/homelab/actions/runs/51993096432) runs on 26 Dec recorded 50 failed attempts. OAuth issuer discovery and all four transport paths returned 503. On 27 Dec DNS matched the observed WAN. Verified TLS over DNS, the WAN override and the private Gateway yielded the same issuer 503 with `no healthy upstream`. All three served MCP `0.0.0-uat.38179885575`, older than the published `0.0.0-uat.51992151342`. |
