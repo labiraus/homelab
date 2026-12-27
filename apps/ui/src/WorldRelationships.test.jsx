@@ -110,6 +110,63 @@ it("resolves an edge-only citation, inspects each record and returns to the sele
   }
 });
 
+it.each([
+  ["Show me which factions influence the Council of Ashfall.", "incoming"],
+  ["Which factions does the Council of Ashfall influence?", "outgoing"],
+])("suggests a reversible, pinned filter for %s", async (question, direction) => {
+  const api = vi.fn(async (path) =>
+    path.includes("/connections?")
+      ? {
+          ...page,
+          predicates: ["influences", "backs"],
+          neighborTypes: { group: "Faction", region: "Region" },
+          ...(path.includes("direction=") ? { total: 0, records: [] } : {}),
+        }
+      : { record: council },
+  );
+  answer(api, ["w:2:fork:council"], question);
+  const label = `Filter to ${direction} influences · Faction`;
+  const suggestion = await screen.findByText(label);
+  expect(screen.getByText("1 direct relationship")).toBeVisible();
+  expect(api).toHaveBeenCalledTimes(2);
+  fireEvent.click(suggestion);
+  await screen.findByText("No relationships match these filters.");
+  const [path, body] = api.mock.calls.at(-1);
+  expect(body).toBeUndefined();
+  expect(Object.fromEntries(new URL(path, "https://fixture.invalid").searchParams))
+    .toMatchObject({
+      revision: "2",
+      timeline: "fork",
+      at: scope.at,
+      offset: "0",
+      direction,
+      predicate: "influences",
+      neighborType: "group",
+    });
+  expect(screen.queryByText(label)).toBeNull();
+  expect(screen.getByLabelText("Direction")).toHaveValue(direction);
+  fireEvent.click(screen.getByText("Clear filters"));
+  await screen.findByText(label);
+  expect(screen.getByText("1 direct relationship")).toBeVisible();
+});
+
+it.each([
+  [{ group: "Faction", rival: "Faction" }, ["influences"]],
+  [{ group: "Faction" }, ["influences", "influence"]],
+  [{ group: "Family" }, ["influences"]],
+  [{ group: "Faction" }, ["backs"]],
+])("leaves ambiguous or unavailable choices manual (%j, %j)", async (neighborTypes, predicates) => {
+  const api = vi.fn(async (path) =>
+    path.includes("/connections?")
+      ? { ...page, predicates, neighborTypes }
+      : { record: council },
+  );
+  answer(api, ["w:2:fork:council"]);
+  await screen.findByText("Filter relationships");
+  expect(screen.queryByText(/^Filter to /)).toBeNull();
+  expect(api).toHaveBeenCalledTimes(2);
+});
+
 it("offers distinct choices for duplicate labels and never treats draft text as an entity ID", async () => {
   const api = vi.fn(async (path) =>
     path.includes("/connections?")

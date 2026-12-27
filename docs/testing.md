@@ -74,7 +74,11 @@ leaves revision, proposal, audit and outbox counts unchanged.
 
 The separate workspace fixture uses scripted replies. It checks graph selection,
 filters, keyboard focus and return from Explore at the original revision and time.
-It exercises intent clarification, live draft comparisons and return from review.
+The Council question checks that an explicit incoming filter excludes the
+outgoing edge and that clearing it restores the edge without another generation.
+Component tests cover the reverse question, duplicate choices and zero matches.
+The workspace fixture also exercises intent clarification, live draft
+comparisons and return from review.
 Device cases restore a bookmarked graph and a candidate version after reload.
 A lost proposal acknowledgement must retry the identical payload and leave one
 proposal without repeating inference.

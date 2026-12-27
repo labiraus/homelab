@@ -193,7 +193,9 @@ async function fixture(page, options = {}) {
               ? "A new possibility for the northern houses."
               : "Aldric ruled the northern houses."),
         unknown: false,
-        citations: [`fixture-world:${body.revision}:main:aldric`],
+        citations: (options.citedIds || ["aldric"]).map(
+          (id) => `fixture-world:${body.revision}:main:${id}`,
+        ),
         operations:
           body.workflow === "canon_proposal"
             ? [
@@ -1562,6 +1564,56 @@ test("saving a generated turn preserves unsent narration and staged world work",
   await expect(
     page.getByLabel("Reason for change", { exact: true }),
   ).toHaveValue("New notes");
+});
+
+test("the Council question offers an explicit filter that excludes outgoing influence", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const { calls } = await fixture(page, {
+    world: { capabilities: { conversations: true } },
+    answer: "House Veyr influences the Council.",
+    citedIds: ["council", "court-influence", "guild-influence"],
+    records: [
+      { id: "group", kind: "type", label: "Faction" },
+      { id: "council", kind: "entity", label: "Council of Ashfall", type: "group" },
+      { id: "veyr", kind: "entity", label: "House Veyr", type: "group" },
+      { id: "guild", kind: "entity", label: "River Guild", type: "group" },
+      {
+        id: "court-influence",
+        kind: "relationship",
+        subject: "veyr",
+        target: "council",
+        predicate: "influences",
+        source: "source",
+      },
+      {
+        id: "guild-influence",
+        kind: "relationship",
+        subject: "council",
+        target: "guild",
+        predicate: "influences",
+        source: "source",
+      },
+    ],
+  });
+  await send(page, "Show me which factions influence the Council of Ashfall.");
+  const graph = page.getByRole("region", { name: "Focused relationships" });
+  const guild = graph.getByRole("button", { name: "Focus on River Guild" });
+  await expect(guild).toBeVisible();
+  await graph
+    .getByRole("button", { name: "Filter to incoming influences · Faction" })
+    .click();
+  await expect(graph).toContainText("1 direct relationship");
+  await expect(guild).toHaveCount(0);
+  await expect(graph.getByRole("button", { name: "Focus on House Veyr" })).toBeVisible();
+  await expect(graph.getByLabel("Other entity type")).toHaveValue("group");
+  await expect(page.locator(".wb-composer")).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await graph.getByRole("button", { name: "Clear filters" }).click();
+  await expect(guild).toBeVisible();
+  expect(calls.filter((c) => c.path.endsWith("/generate"))).toHaveLength(1);
+  expect(calls.filter((c) => c.path.endsWith("/changes") && c.body)).toHaveLength(0);
 });
 
 test("saved graph restores its selected entity, filters and previous focus after reload", async ({

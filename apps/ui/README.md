@@ -74,7 +74,10 @@ Shared messages and final results persist when the API advertises support. The
 `conversationText` and `reasonReferences` capabilities control optional request
 fields. Play stays private. The active thread supplies the displayed pin and
 relationship view independently of Explore filters. From an Ask preview, **Show
-relationships** opens a paged view of published edges. **Open in Explore** carries
+relationships** opens a paged view of published edges. For direct questions
+about influence, a single matching subject, predicate and type can offer a
+[directional filter](../../docs/worldbuilder/experience.md#journey-4--explore-relationships-visually).
+Applying it is optional. **Open in Explore** carries
 the selected record and the saved conversation ID when available. With offline
 writing enabled, **Keep view on this device** remembers the selection, filters
 and page history for that answer across reloads. Unsent shared messages

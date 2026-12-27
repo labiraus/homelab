@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { loadLocalDraft, saveLocalDraft } from "./worldOffline.js";
-import { pinParams } from "./worldWorkspace.js";
+import { pinParams, relationshipWords } from "./worldWorkspace.js";
 
 const pageSize = 4;
 
@@ -109,6 +109,30 @@ function EntitySearch({ api, path, scope, onChoose }) {
 }
 
 const filters = ["direction", "predicate", "neighborType"];
+
+// Match two explicit question forms against this pin's published choices.
+// Never guess an ID from prose or silently narrow an answer.
+function influenceFilter(question, data) {
+  if (!question) return;
+  const text = relationshipWords(question).replace(/^show me /, "");
+  const incoming = text.match(/^(?:which|what) (.+) influences? (.+)$/);
+  const outgoing = text.match(/^(?:which|what) (.+) does (.+) influence$/);
+  if (Boolean(incoming) === Boolean(outgoing)) return;
+  const [, type, name] = incoming || outgoing;
+  const focus = relationshipWords(data.labels[data.recordId]);
+  if (!focus || (name !== focus && name !== `the ${focus}`)) return;
+  const predicates = data.predicates.filter((p) => /^influences?$/i.test(p));
+  const types = Object.entries(data.neighborTypes).filter(([, label]) => {
+    const word = relationshipWords(label);
+    return word && (word === type || `${word}s` === type);
+  });
+  if (predicates.length !== 1 || types.length !== 1) return;
+  return {
+    direction: incoming ? "incoming" : "outgoing",
+    predicate: predicates[0],
+    neighborType: types[0][0],
+  };
+}
 
 function EdgeFilters({ data, selected, onApply }) {
   const active = filters.some((key) => selected[key]);
@@ -242,6 +266,7 @@ export default function WorldRelationships({
   path,
   scope,
   initialId,
+  question,
   focusOnOpen = false,
   bookmark,
   choices = [],
@@ -278,6 +303,15 @@ export default function WorldRelationships({
     heading.current?.focus();
   };
   const focus = (key) => select([...trail, { id: key, offset: 0 }]);
+  const applyFilters = (values) =>
+    select([...trail.slice(0, -1), { id, offset: 0, ...values }]);
+  const canFilter = ready && Array.isArray(data.predicates) && data.neighborTypes;
+  const suggestion =
+    canFilter &&
+    trail.length === 1 &&
+    id === initialId &&
+    !filters.some((key) => selected[key]) &&
+    influenceFilter(question, data);
   const page = (start) =>
     select([...trail.slice(0, -1), { ...selected, offset: start }]);
   const inspect = (key) => onInspect({ ...scope, id: key });
@@ -355,13 +389,17 @@ export default function WorldRelationships({
             )}
             <button onClick={() => focus("")}>Change focus</button>
           </div>
-          {Array.isArray(data.predicates) && data.neighborTypes && (
+          {suggestion && (
+            <button type="button" onClick={() => applyFilters(suggestion)}>
+              Filter to {suggestion.direction} {suggestion.predicate} ·{" "}
+              {data.neighborTypes[suggestion.neighborType]}
+            </button>
+          )}
+          {canFilter && (
             <EdgeFilters
               data={data}
               selected={selected}
-              onApply={(values) =>
-                select([...trail.slice(0, -1), { id, offset: 0, ...values }])
-              }
+              onApply={applyFilters}
             />
           )}
           {data.total === 0 ? (

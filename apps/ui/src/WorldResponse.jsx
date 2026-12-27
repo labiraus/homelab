@@ -5,7 +5,12 @@ import WorldChangePreview from "./WorldChangePreview.jsx";
 import WorldRelationships from "./WorldRelationships.jsx";
 import WorldDraftArtifact from "./WorldDraftArtifact.jsx";
 import { Findings } from "./WorldFindings.jsx";
-import { citationScope, humanLabel, pinParams } from "./worldWorkspace.js";
+import {
+  citationScope,
+  humanLabel,
+  pinParams,
+  relationshipWords,
+} from "./worldWorkspace.js";
 
 export function RecordSummary({ record }) {
   if (!record) return <p>Absent</p>;
@@ -240,14 +245,9 @@ function AnswerSources({ message, api, path, onInspect, onExplore, bookmark }) {
   const entities = [...ids]
     .map((id) => previews.get(id))
     .filter((r) => r?.kind === "entity");
-  const words = (text) =>
-    (text || "")
-      .toLowerCase()
-      .match(/[\p{L}\p{N}]+/gu)
-      ?.join(" ") || "";
-  const prompt = ` ${words(question)} `;
+  const prompt = ` ${relationshipWords(question)} `;
   const named = entities.filter(
-    (r) => r.label && prompt.includes(` ${words(r.label)} `),
+    (r) => r.label && prompt.includes(` ${relationshipWords(r.label)} `),
   );
   const suggested =
     named.length === 1
@@ -268,6 +268,7 @@ function AnswerSources({ message, api, path, onInspect, onExplore, bookmark }) {
           path={path}
           scope={scope}
           initialId={view.id ?? suggested?.id}
+          question={automatic && !view.id && named.length === 1 ? question : ""}
           choices={entities}
           onInspect={onInspect}
           onExplore={onExplore}

@@ -53,6 +53,9 @@ export function pinParams(scope, extra = {}) {
   return params;
 }
 
+export function relationshipWords(text) {
+  return (text || "").toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") || "";
+}
 export function citationScope(citation, worldId) {
   if (typeof citation !== "string") return null;
   const parts = citation.split(":");

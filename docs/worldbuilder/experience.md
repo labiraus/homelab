@@ -188,9 +188,19 @@ search from **Relationships & timeline** without sending an AI request.
 
 Each page shows up to four [direct published relationships](api.md#scoped-connection-traversal)
 in their original direction. Filter the full neighbourhood by direction,
-relationship and the other entity’s type. Select an endpoint to move the focus,
-a predicate to inspect the edge, or a source to read its evidence. **Previous
-focus** restores the prior page and filters. **Open in Explore** opens the selected entity at the same pin.
+relationship and the other entity’s type.
+
+“Which factions influence the Council of Ashfall?” can offer an incoming filter.
+“Which factions does the Council of Ashfall influence?” can offer an outgoing
+one. The shortcut requires one named focus among the scoped previews, a single
+published `influence` or `influences` predicate and a unique matching type label.
+The initial graph shows both directions. Selecting the shortcut applies all
+three filters. Adjust or clear them without asking again. Ambiguous matches,
+other verbs and manually selected entities retain the ordinary filter controls.
+
+Select an endpoint to move the focus, a predicate to inspect the edge, or a
+source to read its evidence. **Previous focus** restores the prior page and
+filters. **Open in Explore** opens the selected entity at the same pin.
 **Back to conversation** restores the mounted answer and selection. The separate
 workspace overview still loads up to 500 records independently of Explore filters.
 An offline device can derive focused pages from a complete download at that pin.
@@ -222,7 +232,7 @@ These links are local to this browser. Other members see ordinary saved
 conversation results and authorized proposals. Private play and temporary
 conversations have no shared candidate history.
 
-Remaining work includes interpreting natural-language filters, evaluating
+Remaining work includes testing more question forms and predicates, evaluating
 narrative consequences and uncertainty with real models, and carrying draft
 history and links across devices. The six journeys below define acceptance.
 
@@ -261,7 +271,14 @@ history and links across devices. The six journeys below define acceptance.
 
 **User:** "Show me which factions influence the Council of Ashfall."
 
-**Expected UI:** A focused relationship view appears as an answer artefact, showing a legible subset with named edges and supporting source links. The user can select a faction to view its facts, expand the neighbourhood or switch to a dedicated Explore view; a Back to conversation action restores the originating task and selected entities.
+**Expected UI**
+
+The answer shows a focused relationship view with named edges and supporting
+sources. When the named entity, predicate and type are unambiguous, the user
+can select the suggested incoming filter and see which factions influence the
+Council. Clearing it restores outgoing relationships. The user can inspect a
+faction, explore its neighbours or open Explore. **Back to conversation**
+restores the original task and selection.
 
 **Avoid:** Unbounded node hairballs, unlabeled edges, or a graph disconnected from sources.
 
