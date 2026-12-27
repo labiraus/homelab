@@ -17,6 +17,7 @@ import urllib.request
 BASE = "https://mcp.labiraus.com"
 LIMIT = 512 * 1024
 TRANSPORT_PATHS = ("/mcp", "/sse", "/messages", "/message")
+STATELESS_PROTOCOL = "2026-07-28"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -70,6 +71,8 @@ def inspect_response(path, status, headers, body):
             version = server.get("version") if isinstance(server, dict) else None
             if isinstance(version, str) and len(version) <= 100:
                 result["mcp_version"] = version
+            versions = data.get("supportedVersions")
+            result["advertises_stateless_mcp"] = isinstance(versions, list) and STATELESS_PROTOCOL in versions
         elif path == "/.well-known/oauth-protected-resource":
             result["ok"] = (data.get("resource") == BASE + "/mcp"
                             and data.get("authorization_servers") == [BASE]
@@ -155,16 +158,31 @@ def probe():
         except (OSError, urllib.error.URLError) as error:
             result = {"path": path, "ok": False, **error_details(error)}
         report["checks"].append(result)
-    # Probe real read transport requests without consuming or recording data.
-    # Metadata availability alone does not prove that data calls require login.
-    for path in TRANSPORT_PATHS:
+    report["checks"].extend(transport_checks(opener))
+    report["ok"] = all(c["ok"] for c in report["checks"])
+    return report
+
+
+def transport_checks(opener):
+    """Exercise both /mcp handlers and legacy SSE without reading any response bodies."""
+    routes = [(path, None) for path in TRANSPORT_PATHS] + [("/mcp", STATELESS_PROTOCOL)]
+    for path, protocol in routes:
         for forged in (False, True):
             headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
             if forged:
                 headers.update({"X-Auth-Request-Email": "oliver@labiraus.com", "X-Forwarded-Email": "oliver@labiraus.com",
                                 "X-Forwarded-Client-Cert": 'URI=spiffe://homelab/users/oliver@labiraus.com'})
+            params = {"uri": "homelab://mcp/postgres/auth/users/count"}
+            if protocol:
+                headers.update({"MCP-Protocol-Version": protocol, "Mcp-Method": "resources/read",
+                                "Mcp-Name": params["uri"]})
+                params["_meta"] = {
+                    "io.modelcontextprotocol/protocolVersion": protocol,
+                    "io.modelcontextprotocol/clientInfo": {"name": "homelab-public-smoke", "version": "1"},
+                    "io.modelcontextprotocol/clientCapabilities": {},
+                }
             body = None if path == "/sse" else json.dumps({"jsonrpc": "2.0", "id": 1, "method": "resources/read",
-                "params": {"uri": "homelab://mcp/postgres/auth/users/count"}}).encode()
+                                                           "params": params}).encode()
             req = urllib.request.Request(BASE + path, data=body, headers=headers)
             try:
                 try:
@@ -176,9 +194,9 @@ def probe():
             except (OSError, urllib.error.URLError) as error:
                 result = {"path": path, "ok": False, **error_details(error)}
             result["identity_probe"] = "forged_headers" if forged else "anonymous"
-            report["checks"].append(result)
-    report["ok"] = all(c["ok"] for c in report["checks"])
-    return report
+            if protocol:
+                result["mcp_protocol"] = protocol
+            yield result
 
 
 def discovered_version(report):

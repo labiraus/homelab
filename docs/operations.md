@@ -121,7 +121,11 @@ Run `python3 scripts/validation/public-endpoints.py --output /tmp/public-endpoin
 for credential-free public checks. The corresponding hosted workflow runs after
 publication and records bounded attempts. Success is under `attempts[].ok`, not a
 top-level `ok`; cluster reconciliation and authenticated functionality remain
-unverified fields requiring separate evidence.
+unverified fields requiring separate evidence. The discovery check records
+`advertises_stateless_mcp`. The probe sends anonymous and forged-header
+resource reads to `/mcp` both without a revision and with the 2026-07-28
+headers and metadata. The latter checks carry `mcp_protocol` in the report.
+Require refusal on both paths and the legacy routes.
 
 Several publication workflows can independently test the same public routes.
 Compare the upstream run IDs and the per-path status codes before retrying builds.

@@ -19,6 +19,9 @@ class PublicEndpointTests(unittest.TestCase):
         body = {"server": {"name": "labiraus", "version": "0.0.0-uat.123"},
                 "transports": [{"type": "streamable-http", "url": smoke.BASE + "/mcp"}]}
         self.assertTrue(self.inspect("/.well-known/mcp.json", body)["ok"])
+        self.assertFalse(self.inspect("/.well-known/mcp.json", body)["advertises_stateless_mcp"])
+        body["supportedVersions"] = ["2026-07-28", "2025-11-25"]
+        self.assertTrue(self.inspect("/.well-known/mcp.json", body)["advertises_stateless_mcp"])
         body["transports"][0]["url"] = "https://unrelated.example/mcp"
         self.assertFalse(self.inspect("/.well-known/mcp.json", body)["ok"])
         self.assertFalse(self.inspect("/.well-known/mcp.json", {"server": None})["ok"])
@@ -86,6 +89,29 @@ class PublicEndpointTests(unittest.TestCase):
                 self.assertFalse(self.inspect(path, {}, status)["ok"])
             self.assertFalse(self.inspect(path, {}, 200, {"Content-Type": "text/event-stream"})["ok"])
             self.assertTrue(self.inspect(path, {}, 302, {"Location": "/oauth2/start?state=private"})["ok"])
+
+    def test_probe_keeps_legacy_checks_and_refuses_stateless_data_without_reading_it(self):
+        opener = MagicMock()
+        response = opener.open.return_value.__enter__.return_value
+        response.headers = {"Content-Type": "text/event-stream"}
+        response.status = 200
+        checks = list(smoke.transport_checks(opener))
+        self.assertCountEqual([c["path"] for c in checks if "mcp_protocol" not in c],
+                              list(smoke.TRANSPORT_PATHS) * 2)
+        modern = [(check, call.args[0]) for check, call in zip(checks, opener.open.call_args_list)
+                  if check.get("mcp_protocol") == "2026-07-28"]
+        self.assertCountEqual([c["identity_probe"] for c, _ in modern], ["anonymous", "forged_headers"])
+        for check, req in modern:
+            self.assertFalse(check["ok"])
+            self.assertEqual(req.full_url, smoke.BASE + "/mcp")
+            body = json.loads(req.data)
+            self.assertEqual(req.get_header("Mcp-method"), "resources/read")
+            self.assertEqual(req.get_header("Mcp-name"), body["params"]["uri"])
+            self.assertEqual(req.get_header("Mcp-protocol-version"), "2026-07-28")
+            self.assertEqual(body["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"], "2026-07-28")
+            self.assertEqual("X-forwarded-email" in req.headers, check["identity_probe"] == "forged_headers")
+            self.assertNotIn("Authorization", req.headers)
+        response.read.assert_not_called()
 
     def test_redirect_does_not_leak_query_or_accept_other_origins(self):
         result = self.inspect("/api/auth/status", {}, 302, {"Location": "/oauth2/start?state=private"})
