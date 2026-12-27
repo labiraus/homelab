@@ -11,3 +11,8 @@ mcp:
   # Keep an exact pin. Verify identity checks and document round trips on
   # both transports with scripts/validation/test-mcp-image.sh before promotion.
   chartVersion: 0.0.0-uat.52145293133
+
+external:
+  values:
+    nativeOAuth:
+      provider: pomerium
