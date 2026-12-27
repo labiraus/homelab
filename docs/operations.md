@@ -61,8 +61,9 @@ addresses for one Pod count once. A rolling update can fail this snapshot
 check. Inspect each layer before taking action. A match still needs application
 logs and the relevant public and authenticated journeys.
 
-Use the devcontainer local `psql` path (`make postgres`, or refreshed ignored local
-settings for scripted checks), not database-pod exec unless local transport is
+Use the devcontainer local `psql` path (`make postgres`, or the refreshed
+[private cache](secrets.md#generated-local-secrets) for scripted checks).
+Reserve database-pod execution for when local transport is
 unavailable. Read schema versions, ownership and grants before proposing migration.
 A previously installed identity must not be replaced just because a local cache is
 missing. Never run the destructive legacy auth seed against a populated registry.

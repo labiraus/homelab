@@ -6,18 +6,20 @@ covers host provisioning and [testing](testing.md) covers acceptance fixtures.
 
 ## Local setup
 
-Install a container runtime, copy `.devcontainer/.env.example` to the ignored
-`.devcontainer/.env`, populate only required local settings, and rebuild the
-Dev Container with its configured features. The final image runs Bookworm with
+Install a container runtime and check the devcontainer environment file before
+rebuilding with the configured features. The final image runs Bookworm with
 the Docker CLI (`moby: false`) and the host socket. Only the Go toolchain stage
 uses Trixie. Keep SSH identities under
 `.devcontainer/ssh/` and kubeconfig at `.devcontainer/kubeconfig`.
 
 ```bash
-cp .devcontainer/.env.example .devcontainer/.env
+git ls-files -- .devcontainer/.env
+test -e .devcontainer/.env || (umask 077 && touch .devcontainer/.env)
 ```
 
-Do not overwrite an existing local environment file. `make refresh-kubeconfig`
+Preserve an existing file. If Git lists it, keep credentials out of it even
+when an ignore rule exists. See [local credential custody](secrets.md).
+`make refresh-kubeconfig`
 retrieves the control-plane config over SSH; `make refresh-ssh` renews the local
 certificate. `make refresh-postgres-env` refreshes local PostgreSQL settings.
 Use unescaped credentials for individual `POSTGRES_USER` and `POSTGRES_PASSWORD`
@@ -114,7 +116,10 @@ Useful helper targets:
 - `make ansible-kubernetes-worker LIMIT=helheim`
 - `make postgres`
 
-`make refresh-postgres-env` refreshes the local `.devcontainer/.env` entries used for operator access to CNPG Postgres. `make postgres` starts a temporary `kubectl port-forward` to `svc/app-db-rw` in the `data` namespace and opens `psql` through that local tunnel instead of relying on a permanently exposed cluster port.
+`make postgres` obtains current credentials in memory and opens `psql` through
+a temporary localhost forward to `data/svc/app-db-rw`. For a separate Bash
+script, `make refresh-postgres-env` updates a [private cache](secrets.md#generated-local-secrets)
+outside the checkout. Source it in that script and manage its own tunnel.
 
 ## CI and Build Workflows
 

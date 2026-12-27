@@ -13,7 +13,9 @@ Use three local-only secret classes when onboarding a new machine:
 2. Generated local files or env entries rebuilt from trusted cluster sources with repo scripts and `make refresh-*` targets
 3. A minimal `.devcontainer/.env` for external-only secrets and operator settings that cannot be derived from the cluster
 
-Keep `.devcontainer/.env` intentionally small. If the cluster can tell you a value, prefer a script that repopulates it locally instead of hand-managing it.
+Check `git ls-files -- .devcontainer/.env` before adding any local settings.
+An ignore rule does not protect a tracked file. Keep credentials outside the
+checkout whenever Git lists this path. Preserve existing files during setup.
 
 For auth providers that require operator-supplied credentials and cannot be derived from the cluster, prefer creating a Kubernetes Secret manually and referencing that existing Secret from Helm rather than committing credential material into chart values.
 
@@ -27,9 +29,13 @@ Current repo-native flows:
 
 - `make refresh-kubeconfig`: rebuilds `.devcontainer/kubeconfig` from the control plane over SSH
 - `make refresh-ssh`: re-signs the local SSH login key in `.devcontainer/ssh/` with the workstation SSH CA
-- `make refresh-postgres-env`: updates `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASS` in `.devcontainer/.env` for the local Postgres port-forward workflow
+- `make refresh-postgres-env` or `make postgres-refresh` writes `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASS` to `~/.local/state/homelab/postgres.env` with mode `0600`. Use `source ~/.local/state/homelab/postgres.env` in Bash only for a script that requires these settings. Refresh after changing clusters or rotating credentials.
 
-Operator access to Postgres is intentionally local-only now. Use `make postgres` to start a temporary `kubectl port-forward` to the CNPG read-write service and open `psql` through `127.0.0.1:15432` instead of relying on a permanently exposed in-cluster TCP listener.
+Use `make postgres` for interactive access. The [helper](../scripts/postgres-local.sh)
+fetches the bootstrap credentials for this session, starts a temporary
+`kubectl port-forward` to the CNPG read-write Service and opens `psql` through
+`127.0.0.1:15432`. This path reads and writes neither the cache nor the
+devcontainer environment file. It closes its own tunnel on exit.
 
 Treat those generated entries as cacheable local state, not hand-maintained secrets.
 
