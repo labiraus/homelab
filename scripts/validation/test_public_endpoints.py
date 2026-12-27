@@ -114,6 +114,23 @@ class PublicEndpointTests(unittest.TestCase):
         report = {"ok": True, "checks": [{"path": "/.well-known/mcp.json", "mcp_version": "0.0.0-uat.123"}]}
         self.assertTrue(smoke.require_version(report, "0.0.0-uat.123")["ok"])
 
+    def test_version_diagnostics_only_reflect_uat_tags(self):
+        def summary(value):
+            report = {"ok": True, "checks": [{"path": "/.well-known/mcp.json", "mcp_version": value}]}
+            return smoke.failure_summary(smoke.require_version(report, "0.0.0-uat.123"))
+
+        self.assertIn("Expected MCP 0.0.0-uat.123, observed 0.0.0-uat.122", summary("0.0.0-uat.122"))
+        for version in (None, "0.0.0-uat.122\n::error::private", "https://example.org/?private"):
+            self.assertIn("no recognized UAT version", summary(version))
+            self.assertNotIn("private", summary(version))
+
+    def test_version_mismatch_does_not_mask_failed_identity_probe(self):
+        report = {"ok": False, "checks": [
+            {"path": "/.well-known/mcp.json", "ok": True, "mcp_version": "0.0.0-uat.122"},
+            self.inspect("/mcp", {}, 503),
+        ]}
+        self.assertIn("HTTP 503", smoke.failure_summary(smoke.require_version(report, "0.0.0-uat.123")))
+
     def test_diagnostics_keep_verification_and_redact_http_redirect(self):
         response = MagicMock()
         response.__enter__.return_value = response

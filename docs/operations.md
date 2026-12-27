@@ -120,9 +120,12 @@ installed parent values, child OCI reference, Helm revision and running image
 before diagnosing stalled reconciliation. The [public workflow](../.github/workflows/public-endpoints.yml)
 expects the new run's version after App MCP CI/CD, even while Flux targets a
 previously verified build. Verify the replacement's authentication and document
-bytes before advancing the pin through GitOps. After rollout, repeat the public
-check with `--expected-mcp-version` set to the promoted image tag and verify
-authenticated access from the actual client.
+bytes before advancing the pin through GitOps. After Helm All CI/CD on the default
+branch and during manual runs, the workflow checks the exact pin from the default
+branch's merged GHCR values when configured. A healthy older version fails that
+check. If the app probe expired before promotion, compare both workflow results
+and repeat locally with `--expected-mcp-version` set to the promoted tag. Verify
+authenticated access from the actual client separately.
 
 ### Check an MCP release candidate
 

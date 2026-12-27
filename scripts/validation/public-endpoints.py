@@ -5,6 +5,7 @@ import datetime
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import ssl
 import subprocess
@@ -180,12 +181,20 @@ def probe():
     return report
 
 
+def discovered_version(report):
+    return next((c.get("mcp_version") for c in report["checks"] if c["path"] == "/.well-known/mcp.json"), None)
+
+
+def uat_version(value):
+    # Only reflect bounded, recognized version strings in GitHub annotations.
+    return value if isinstance(value, str) and re.fullmatch(r"0\.0\.0-uat\.[0-9]{1,20}", value) else None
+
+
 def require_version(report, expected):
     if not expected:
         return report
     report["expected_mcp_version"] = expected
-    manifest = next((c for c in report["checks"] if c["path"] == "/.well-known/mcp.json"), {})
-    if report["ok"] and manifest.get("mcp_version") != expected:
+    if report["ok"] and discovered_version(report) != expected:
         report["ok"] = False
         report["error"] = "published_mcp_version_not_observed"
     return report
@@ -193,6 +202,12 @@ def require_version(report, expected):
 
 def failure_summary(report):
     """Group repeated failures without reflecting response text or redirect URLs."""
+    if report.get("error") == "published_mcp_version_not_observed":
+        wanted = uat_version(report.get("expected_mcp_version"))
+        observed = uat_version(discovered_version(report))
+        if wanted:
+            return (f"Expected MCP {wanted}, observed {observed or 'no recognized UAT version'}. "
+                    "Check the flux-apps MCP pin and the child OCIRepository")
     if "error" in report:
         return report["error"]
     groups = {}
@@ -278,6 +293,8 @@ def main():
     ok = reports[-1]["ok"]
     message = ("Public TLS, discovery and anonymous auth checks passed. " if ok else
                f"Public endpoint checks failed. {failure_summary(reports[-1])}. ")
+    if ok and uat_version(args.expected_mcp_version):
+        message += f"Discovery matched MCP {args.expected_mcp_version}. "
     message += "Flux reconciliation and authenticated functionality are unverified."
     print(message)
     if os.environ.get("GITHUB_ACTIONS") == "true" and not ok:
