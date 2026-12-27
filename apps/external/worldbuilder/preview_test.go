@@ -3,9 +3,49 @@ package worldbuilder
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+func TestConcurrentPreviewsExcludeWorldWriters(t *testing.T) {
+	h := setup(t)
+	w := h.world()
+	store := &Store{Pool: h.pool}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	first, err := store.acquireWorld(ctx, w, "reader@example.test", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.tx.Rollback(context.Background())
+
+	// Use the actual second preview transaction. A serializing FOR UPDATE
+	// would time out here while the first preview holds its shared lock.
+	req := previewRequest{BaseRevision: ptr(0), Timeline: "main", Operations: fixture()}
+	start := time.Now()
+	result, err := store.preview(ctx, w, "editor@example.test", req, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("second preview with the first transaction open: %v", time.Since(start))
+	if len(result.Records) != len(req.Operations) || result.ValidationError != "" {
+		t.Fatalf("incomplete comparison: %+v", result)
+	}
+	_, err = h.pool.Exec(ctx, "SELECT id FROM worldbuilder.world WHERE id=$1 FOR UPDATE NOWAIT", w)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("expected writer lock refusal, got %v", err)
+	}
+	if err := first.tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// A real proposal can acquire the exclusive lock after both readers exit.
+	h.draft(w, 0, req.Operations)
+}
 
 func TestPreviewDoesNotSaveAndMatchesPublishedBase(t *testing.T) {
 	h := setup(t)

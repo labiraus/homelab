@@ -215,6 +215,11 @@ with `{baseRevision, timeline, at?, operations}` and optional `limit` and `offse
 Readers and Authors can inspect 1–100 draft operations. The request uses the
 same world membership, archive and snapshot checks as proposal creation.
 It creates no proposal, review, audit entry, outbox event or model request.
+The API decodes the request before opening a transaction. Previews of the
+same world can run together under a shared row lock. A membership change,
+archive, save or publication must wait for those checks to finish. The preview
+transaction always rolls back. A subsequent save checks authority and revision
+again under the exclusive world lock.
 
 The response includes `baseRevision`, `currentRevision`, `timeline`, optional `at`,
 complete changed `records` with before and after values, and `outsideScope` IDs

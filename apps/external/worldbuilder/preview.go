@@ -25,7 +25,16 @@ type changePreview struct {
 	ValidationError string       `json:"validationError,omitempty"`
 }
 
-func (sc *scope) previewChange(ctx context.Context, req previewRequest, limit, offset int64) (*changePreview, error) {
+func (s *Store) preview(ctx context.Context, world, actor string, req previewRequest, limit, offset int64) (*changePreview, error) {
+	sc, err := s.acquireWorld(ctx, world, actor, true)
+	if err != nil {
+		return nil, err
+	}
+	// Even a successful preview must never persist state.
+	defer sc.tx.Rollback(ctx)
+	if sc.world.Archived {
+		return nil, conflict("world is archived; an owner must reopen it before writing")
+	}
 	if !sc.can("author", "reader") {
 		return nil, forbidden
 	}

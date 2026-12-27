@@ -71,15 +71,24 @@ The database browser flow also filters [relationships](worldbuilder/api.md#scope
 opens a published source and previews staged operations at signed time extremes.
 The PostgreSQL preview test compares the saved diff and checks that previewing
 leaves revision, proposal, audit and outbox counts unchanged.
+The concurrency test holds one preview transaction open, completes a second
+preview and requires PostgreSQL to refuse an immediate writer lock. After
+release a real proposal succeeds. Archived worlds and revoked membership
+have separate refusal checks.
 
 The separate workspace fixture uses scripted replies. It checks graph selection,
 filters, keyboard focus and return from Explore at the original revision and time.
 The Council question checks that an explicit incoming filter excludes the
 outgoing edge and that clearing it restores the edge without another generation.
-Component tests cover the reverse question, duplicate choices and zero matches.
+Component tests cover active and passive wording across five verbs, reversed
+direction, negation, duplicate choices and zero matches.
 The workspace fixture also exercises intent clarification, live draft
 comparisons and return from review.
 Device cases restore a bookmarked graph and a candidate version after reload.
+A separate browser context imports one kept version at 320 pixels. The test
+checks that importing twice yields one copy, current edits survive until
+explicit restoration and the shared answer stays unchanged. Unit tests check
+conflicts, concurrent imports, signed time extremes and account and pin refusal.
 A lost proposal acknowledgement must retry the identical payload and leave one
 proposal without repeating inference.
 
@@ -144,9 +153,17 @@ The workflow also requires [disposable observability acceptance](#observability-
 
 ```bash
 (cd apps/external && go test ./worldbuilder -run '^$' -bench BenchmarkBoundedCanon5000 -benchtime=10x -count=1)
+(cd apps/external && go test ./worldbuilder -run '^$' -bench '^BenchmarkPreview5000$' -benchtime=100x -cpu=1,4 -count=1)
 ```
 
-The benchmark validates/applies an update and queries a 5,000-record world, reporting time and allocations. It is a local domain microbenchmark, not concurrent database/provider/network throughput. Use [operations](operations.md) for realistic latency, world-lock contention, cancellation and provider limits before raising record or concurrency caps.
+The first benchmark validates and applies an update and queries a 5,000-record
+world. The second validates a change to an entity with 4,996 linked events,
+counts all visible dependencies and compares a later page of 20 records. Each
+reports elapsed time per operation and allocations. With four parallel workers
+the time reflects combined throughput. Neither benchmark includes HTTP,
+PostgreSQL or model latency. Use [operations](operations.md) for realistic
+latency, world-lock contention, cancellation and provider limits before raising
+record or concurrency caps.
 
 Calendar acceptance stages and reviews settings, formats events when search omits
 settings, preserves the published calendar during edits, and returns raw ticks

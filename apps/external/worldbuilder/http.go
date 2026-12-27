@@ -102,6 +102,16 @@ func Handler(store *Store, identity Identity) http.Handler {
 			default:
 				err = &Problem{405, "method", "unsupported method"}
 			}
+		} else if len(parts) == 3 && parts[1] == "changes" && parts[2] == "preview" && r.Method == "POST" {
+			// Decode the bounded draft before taking a database lock. This path
+			// can only compare records, never enter a mutating route.
+			var body previewRequest
+			var limit, offset int64
+			if limit, offset, err = page(r); err == nil {
+				if err = decode(w, r, &body); err == nil {
+					result, err = store.preview(r.Context(), parts[0], actor, body, limit, offset)
+				}
+			}
 		} else {
 			result, err = store.inWorld(r.Context(), parts[0], actor, func(sc *scope) (any, error) {
 				if sc.world.Archived && r.Method != "GET" && !(len(parts) == 2 && (parts[1] == "administration" || parts[1] == "members")) {
@@ -420,13 +430,6 @@ func route(w http.ResponseWriter, r *http.Request, sc *scope, path []string) (an
 		}
 		records = records[offset:end]
 		return map[string]any{"world": sc.world, "revision": rev, "timeline": timeline, "records": records, "citations": Citations(sc.world.ID, rev, timeline, records), "total": total, "calendar": snapshotCalendar(snapshot), "reviewPolicy": snapshotReviewPolicy(snapshot)}, nil
-	}
-	if resource == "changes/preview" && r.Method == "POST" {
-		var body previewRequest
-		if err := decode(w, r, &body); err != nil {
-			return nil, err
-		}
-		return sc.previewChange(ctx, body, limit, offset)
 	}
 	if resource == "changes" {
 		if r.Method == "POST" {

@@ -133,7 +133,8 @@ resolved from the same visible snapshot. Direction, predicate and neighbour
 type filters apply before paging.
 The [draft preview](../../docs/worldbuilder/api.md#draft-comparison) checks
 operations against the original snapshot and lists scoped dependencies without
-saving a change or invoking inference.
+saving a change or invoking inference. Concurrent previews share the world row
+lock. Membership changes and publication still take the exclusive lock.
 Generation releases the world lock during model calls, then verifies current
 membership and mutable state before recording a result. Shared messages preserve
 the writer's text separately from generation context in their request JSON.

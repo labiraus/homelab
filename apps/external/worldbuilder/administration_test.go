@@ -66,6 +66,8 @@ func TestArchiveCollectiveMembershipConcurrencyAndRetries(t *testing.T) {
 	}
 	h.call("owner@example.test", "POST", p+"/administration", r, 200)
 	h.call("editor@example.test", "POST", p+"/changes", map[string]any{"id": uuid.NewString(), "baseRevision": 0, "reason": "Archived write", "operations": fixture()}, 409)
+	preview := previewRequest{BaseRevision: ptr(0), Timeline: "main", Operations: fixture()}
+	h.call("reader@example.test", "POST", p+"/changes/preview", preview, 409)
 	h.call("reader@example.test", "GET", p+"/canon?timeline=main", nil, 200)
 	r.Action = "unarchive"
 	h.call("owner@example.test", "POST", p+"/administration", r, 409)
@@ -76,6 +78,7 @@ func TestArchiveCollectiveMembershipConcurrencyAndRetries(t *testing.T) {
 	r = AdminRequest{RequestID: uuid.NewString(), ExpectedVersion: version + 2, Action: "remove_member", Principal: "reader@example.test", Reason: "Revoke access"}
 	h.call("owner@example.test", "POST", p+"/administration", r, 200)
 	h.call("reader@example.test", "GET", p, nil, 404)
+	h.call("reader@example.test", "POST", p+"/changes/preview", preview, 404)
 	r = AdminRequest{RequestID: uuid.NewString(), ExpectedVersion: version + 3, Action: "transfer_owner", Principal: "editor@example.test", Reason: "Removed workflow"}
 	h.call("owner@example.test", "POST", p+"/administration", r, 422)
 	r.Action = "remove_member"

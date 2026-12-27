@@ -49,6 +49,10 @@ func (s *Store) inWorld(ctx context.Context, world, actor string, fn func(*scope
 }
 
 func (s *Store) lockWorld(ctx context.Context, world, actor string) (*scope, error) {
+	return s.acquireWorld(ctx, world, actor, false)
+}
+
+func (s *Store) acquireWorld(ctx context.Context, world, actor string, preview bool) (*scope, error) {
 	if _, err := uuid.Parse(world); err != nil {
 		return nil, missing
 	}
@@ -63,8 +67,14 @@ func (s *Store) lockWorld(ctx context.Context, world, actor string) (*scope, err
 		}
 	}()
 	sc := &scope{store: s, tx: tx, actor: actor, discover: s.Discover, vector: s.Vector, budget: s.Budget, jobsEnabled: s.JobsEnabled}
-	// Serialise membership, publication and session changes within each world.
-	err = tx.QueryRow(ctx, `SELECT id::text,name,revision,default_timeline,archived,admin_version,publication_policy,policy_version FROM worldbuilder.world WHERE id=$1 FOR UPDATE`, world).Scan(&sc.world.ID, &sc.world.Name, &sc.world.Revision, &sc.world.DefaultTimeline, &sc.world.Archived, &sc.world.AdminVersion, &sc.world.Policy, &sc.world.PolicyVersion)
+	// Draft previews may overlap each other. Both modes exclude updates to
+	// membership, policy and revision until the authorized snapshot is checked.
+	const query = `SELECT id::text,name,revision,default_timeline,archived,admin_version,publication_policy,policy_version FROM worldbuilder.world WHERE id=$1`
+	lock := " FOR UPDATE"
+	if preview {
+		lock = " FOR SHARE"
+	}
+	err = tx.QueryRow(ctx, query+lock, world).Scan(&sc.world.ID, &sc.world.Name, &sc.world.Revision, &sc.world.DefaultTimeline, &sc.world.Archived, &sc.world.AdminVersion, &sc.world.Policy, &sc.world.PolicyVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, missing
 	}
