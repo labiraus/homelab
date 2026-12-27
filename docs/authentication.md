@@ -155,7 +155,11 @@ Pomerium's own session expires.
    privileges with `REVOKE ALL ON SCHEMA public FROM PUBLIC` inside that database.
    Verify the dedicated login has no app access. Pomerium manages only its own
    [Data Broker tables](https://www.pomerium.com/docs/reference/databroker).
-3. During a coordinated login maintenance window publish the
+3. Before switching traffic, check the live proxy's `issuer-private` DENY policy.
+   Require HTTP 403 for public requests to `/.pomerium/mcp` and its
+   `register`, `authorize` and `token` paths. An ordinary login redirect or
+   401 can still come from oauth2-proxy while the mesh policy propagates.
+   During a coordinated login maintenance window publish the
    [proxy overlay](../helm/bootstrap/flux-infra/values-pomerium.yaml). Wait for
    one provider across all ready endpoints. Check private mesh isolation,
    public refusal at the raw issuer paths, browser sign-in, registered and
