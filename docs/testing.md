@@ -32,7 +32,17 @@ Finish the production build before serving it. `test:browser` selects
 `apps/external/worldbuilder/browser_test.go`. Workspace and PWA fixtures are
 separate gates. `WORLDBUILDER_BROWSER_URL` must be an owned HTTP loopback forward;
 the workspace configuration rejects external hosts. Deployed-asset fixture checks
-prove that bundle's behavior against fixtures, not production Google/model journeys.
+exercise the published bundle with simulated API replies. Google sign-in,
+model calls and deployed API behavior need separate checks.
+
+For a deployed UI, [match the publication](operations.md#read-only-discovery)
+to the serving Pod first. Copy `/usr/share/nginx/html` out of a stopped
+container created from the verified image digest. Forward that specific Pod's
+port 80 to loopback. Compare the served index, compiled assets, manifest and
+service worker byte for byte with the image. A separate Vite build can produce
+different chunk names at the same source revision. Run `npm run test:workspace`
+from `apps/ui` against the owned forward, then repeat the release check. Remove
+only the container and forward created for this check.
 
 On Windows/Node 26, `NODE_OPTIONS=--no-experimental-webstorage` lets jsdom provide
 browser storage. Reinstall Linux-installed `node_modules` with the lockfile for
