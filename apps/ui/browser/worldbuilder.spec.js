@@ -87,6 +87,20 @@ test("independent browser users propose, review, publish and keep private storie
   );
   expect(policyChange.status(), await policyChange.text()).toBe(200);
   await open(editor);
+  const visuals = editor.getByRole("button", {name: "Relationships & timeline"});
+  await visuals.click();
+  const focused = editor.getByRole("region", {name: "Focused relationships"});
+  await focused.getByLabel("Find a relationship subject").fill("Hero");
+  await focused.getByRole("button", {name: "Find entity"}).click();
+  await focused.getByRole("button", {name: "Hero (hero)"}).click();
+  await expect(focused.getByRole("button", {name: "Inspect friend from Hero to Friend"})).toBeVisible();
+  await focused.getByRole("button", {name: "Focus on Friend"}).click();
+  await expect(focused).toContainText("Relationships of Friend");
+  await focused.getByRole("button", {name: "Source · Author notes"}).click();
+  const notes = editor.getByLabel("Source inspector", {exact: true});
+  await expect(notes).toContainText("Author notes");
+  await notes.getByRole("button", {name: "Close inspector"}).click();
+  await visuals.click();
   await navigate(editor, "Explore");
   await editor.getByText("Relationship graph", { exact: true }).click();
   const graph = editor.getByRole("region", {

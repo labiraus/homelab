@@ -4,6 +4,7 @@ import { openDB } from "idb";
 import {
   bindDeviceAccount,
   enableOffline,
+  downloadWorld,
   clearDevice,
   worldRequest,
   cacheRead,
@@ -41,6 +42,46 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("Durable account-separated authoring", () => {
+  it("derives a focused page only from the downloaded revision and exact tick", async () => {
+    const edge = {
+      kind: "relationship",
+      subject: "a",
+      target: "b",
+      source: "s",
+      predicate: "helps",
+    };
+    const records = [
+      { id: "a", kind: "entity", label: "A" },
+      { id: "b", kind: "entity", label: "B" },
+      { id: "s", kind: "source", label: "Book" },
+      { ...edge, id: "gone", until: "9223372036854775806" },
+      { ...edge, id: "second" },
+      { ...edge, id: "first", from: "9223372036854775806" },
+    ];
+    await downloadWorld("w", "main", async (path) => {
+      if (path === "/w") return { id: "w", revision: 4 };
+      if (path.startsWith("/w/canon?"))
+        return { records, total: records.length };
+      return [];
+    });
+    const path =
+      "/w/records/b/connections?kind=relationship&timeline=main&revision=4&at=9223372036854775806&limit=1";
+    const page = await worldRequest(path, undefined, {}, offline);
+    expect(page).toMatchObject({
+      total: 2,
+      records: [{ id: "first" }],
+      labels: { a: "A", b: "B", s: "Book" },
+      offline: true,
+    });
+    await expect(
+      worldRequest(
+        path.replace("revision=4", "revision=3"),
+        undefined,
+        {},
+        offline,
+      ),
+    ).rejects.toThrow(/not been downloaded/);
+  });
   it("preserves explicit saves and exact retries without automatically queuing AI", async () => {
     const request = body();
     await worldRequest("/w/changes", request, {}, offline);

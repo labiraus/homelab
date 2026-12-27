@@ -199,7 +199,15 @@ async function offlineRead(path) {
     const entry = await d.get("responses", key(""));
     if (entry) return entry.value;
   }
-  if (parts.length === 2 && ["canon", "search"].includes(parts[1])) {
+  const relationships =
+    parts.length === 4 &&
+    parts[1] === "records" &&
+    parts[3] === "connections" &&
+    url.searchParams.get("kind") === "relationship";
+  if (
+    relationships ||
+    (parts.length === 2 && ["canon", "search"].includes(parts[1]))
+  ) {
     const timeline = url.searchParams.get("timeline");
     const revision = url.searchParams.get("revision");
     const all = await d.getAll("responses");
@@ -222,14 +230,51 @@ async function offlineRead(path) {
       const at = url.searchParams.get("at");
       const rows = v.records.filter(
         (r) =>
-          (!q || JSON.stringify(r).toLowerCase().includes(q)) &&
-          (!kinds.length || kinds.includes(r.kind)) &&
+          (relationships ||
+            ((!q || JSON.stringify(r).toLowerCase().includes(q)) &&
+              (!kinds.length || kinds.includes(r.kind)))) &&
           (at === null ||
             ((r.from == null || BigInt(r.from) <= BigInt(at)) &&
               (r.until == null || BigInt(r.until) > BigInt(at)))),
       );
       const offset = Number(url.searchParams.get("offset") || 0),
         limit = Number(url.searchParams.get("limit") || 100);
+      if (relationships) {
+        const recordId = parts[2];
+        const visible = new Map(rows.map((r) => [r.id, r]));
+        if (
+          !revision ||
+          !v.complete ||
+          visible.get(recordId)?.kind !== "entity"
+        )
+          throw Error("This entity is unavailable at the downloaded scope.");
+        const edges = rows
+          .filter(
+            (r) =>
+              r.kind === "relationship" &&
+              (r.subject === recordId || r.target === recordId),
+          )
+          .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        const records = edges.slice(offset, offset + limit);
+        const ids = new Set([
+          recordId,
+          ...records.flatMap((r) => [r.subject, r.target, r.source]),
+        ]);
+        const labels = Object.fromEntries(
+          [...ids]
+            .filter((id) => visible.has(id))
+            .map((id) => [id, visible.get(id).label]),
+        );
+        return {
+          recordId,
+          revision: v.revision,
+          timeline,
+          records,
+          labels,
+          total: edges.length,
+          offline: true,
+        };
+      }
       return {
         ...v,
         records: rows.slice(offset, offset + limit),

@@ -147,6 +147,58 @@
 }
 .wb-source-preview h4 { margin-block: .5rem; }
 .wb-source-preview .wb-prose { max-height: 8rem; overflow-y: auto; }
+.worldbuilder .wb-source-preview button + button { margin-inline-start: .6rem; }
+.wb-relations {
+  container-type: inline-size;
+  margin-block: 1rem;
+  padding: .75rem;
+  background: var(--surface-muted);
+  border-radius: .65rem;
+  overflow-wrap: anywhere;
+}
+.wb-relations h4 { flex: 1 1 14rem; margin: 0; font: 400 1.3rem "IBM Plex Serif", Georgia, serif; }
+.wb-relations p { margin-block: .5rem; }
+.wb-relations ul { display: grid; gap: .5rem; padding: 0; list-style: none; margin-block: .5rem 0; }
+.wb-relations li { padding: .65rem; border-radius: .45rem; background: var(--surface); }
+.worldbuilder .wb-relations button { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.wb-relations .wb-chips { margin-block: .35rem; }
+.wb-relations form input { flex: 1 1 12rem; }
+.wb-edge {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: .65rem;
+  text-align: center;
+}
+.worldbuilder .wb-edge button { color: var(--brand); font-weight: 600; }
+.worldbuilder .wb-relations .wb-predicate,
+.worldbuilder .wb-relations .wb-edge-source {
+  border: none;
+  background: transparent;
+  font-size: .9rem;
+}
+.worldbuilder .wb-relations .wb-edge-source { color: var(--muted); text-decoration: underline; text-underline-offset: .2em; }
+.worldbuilder .wb-relations .wb-predicate { position: relative; padding: .4rem 0 1rem; }
+.wb-predicate::before, .wb-predicate::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  border-top: 2px solid currentColor;
+}
+.wb-predicate::before { left: 0; }
+.wb-predicate::after {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  transform: translateY(calc(50% - 1px)) rotate(45deg);
+}
+@container (max-width: 22rem) {
+  .wb-edge { grid-template-columns: minmax(0, 1fr); }
+  .worldbuilder .wb-relations .wb-predicate { padding: .3rem .5rem .3rem 1.6rem; justify-self: center; }
+  .wb-predicate::before { left: 8px; top: 0; bottom: 0; border: none; border-left: 2px solid currentColor; }
+  .wb-predicate::after { left: 9px; bottom: 0; transform: translateX(-50%) rotate(135deg); }
+}
 .wb-draft-artifact { margin-block: 1rem; }
 .wb-draft-fields { display: grid; gap: .5rem; }
 .worldbuilder .wb-draft-fields label { display: grid; margin: .25rem 0; }

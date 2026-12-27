@@ -104,7 +104,25 @@ async function fixture(page, options = {}) {
         currentRevision: 7,
         records: [],
       };
-    else if (url.pathname.includes("/records/"))
+    else if (
+      url.pathname.endsWith("/connections") &&
+      url.searchParams.get("kind") === "relationship"
+    ) {
+      const recordId = url.pathname.split("/").at(-2);
+      const edges = records.filter(
+        (r) =>
+          r.kind === "relationship" &&
+          (r.subject === recordId || r.target === recordId),
+      );
+      data = {
+        recordId,
+        records: edges,
+        total: edges.length,
+        revision: Number(url.searchParams.get("revision")),
+        timeline: url.searchParams.get("timeline"),
+        labels: Object.fromEntries(records.map((r) => [r.id, r.label])),
+      };
+    } else if (url.pathname.includes("/records/"))
       data = {
         record: records.find((r) => r.id === url.pathname.split("/").at(-1)),
         revision: Number(url.searchParams.get("revision")),
@@ -263,6 +281,99 @@ async function send(page, text) {
 
 for (const width of [320, 390, 768, 1024, 1440])
   for (const theme of ["light", "dark"]) {
+    test(`focused relationships ${theme} ${width}px keep selection and the saved answer pin`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const state = await fixture(page, {
+        world: { role: "author", capabilities: { conversations: true } },
+        records: [
+          { id: "veyr", kind: "entity", label: "House Veyr", type: "person" },
+          {
+            id: "advises",
+            kind: "relationship",
+            subject: "veyr",
+            target: "aldric",
+            predicate: "influences",
+            source: "source",
+          },
+        ],
+      });
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+      }, theme);
+      const historical = theme === "dark";
+      if (historical) {
+        await nav(page, "Explore");
+        await page
+          .getByText("Timeline and history filters", { exact: true })
+          .click();
+        await page.getByLabel("Historical revision", { exact: true }).fill("3");
+        await page.getByLabel("Fictional time", { exact: true }).fill("0");
+        await page
+          .getByRole("button", { name: "Load canon", exact: true })
+          .click();
+        await expect(
+          page.getByText(/Showing .*of .*records at revision 3/),
+        ).toBeVisible();
+        await page
+          .getByRole("button", { name: "Back to conversation" })
+          .click();
+      }
+      await send(page, "Show me who influences King Aldric.");
+      const graph = page.getByRole("region", { name: "Focused relationships" });
+      const neighbor = graph.getByRole("button", {
+        name: "Focus on House Veyr",
+      });
+      await expect(neighbor).toBeVisible();
+      const origin = page.url();
+      const source = graph.getByRole("button", {
+        name: "Source · The chronicle",
+      });
+      await source.click();
+      const inspector = page.getByLabel("Source inspector", { exact: true });
+      await expect(inspector).toContainText("The chronicle");
+      await inspector.getByRole("button", { name: "Close inspector" }).click();
+      await neighbor.focus();
+      await neighbor.press("Enter");
+      await expect(graph).toContainText("Relationships of House Veyr");
+      const explore = graph.getByRole("button", { name: "Open in Explore" });
+      await page.getByRole("button", { name: "Refresh saved results" }).click();
+      await expect(
+        page.getByText("Reply saved", { exact: true }),
+      ).toBeVisible();
+      await expect(graph).toContainText("Relationships of House Veyr");
+      await explore.focus();
+      await explore.press("Enter");
+      await expect(page).toHaveURL(
+        historical
+          ? /explore\?record=veyr&revision=3&timeline=main&at=0&conversation=/
+          : /explore\?record=veyr&revision=7&timeline=main&conversation=/,
+      );
+      await expect(inspector).toContainText("House Veyr");
+      await expect(inspector).toContainText(
+        historical ? "Revision 3 · main · time 0" : "Revision 7 · main",
+      );
+      await inspector.getByRole("button", { name: "Close inspector" }).click();
+      await page.getByRole("button", { name: "Back to conversation" }).click();
+      await expect(page).toHaveURL(origin);
+      await expect(explore).toBeFocused();
+      await expect(graph).toContainText("Relationships of House Veyr");
+      expect(
+        state.calls.filter((c) => c.path.endsWith("/generate")),
+      ).toHaveLength(1);
+      await expect(page.locator(".wb-composer")).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      await graph.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath(`relationships-${theme}-${width}.png`),
+      });
+      await graph.getByRole("button", { name: /Previous focus/ }).click();
+      await expect(graph).toContainText("Relationships of King Aldric");
+    });
+
     test(`creative journey ${theme} ${width}px preserves edited shared tasks through review`, async ({
       page,
     }) => {

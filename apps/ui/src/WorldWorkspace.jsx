@@ -5,23 +5,20 @@ import { RecordSummary } from "./WorldResponse.jsx";
 import WorldGenerations from "./WorldGenerations.jsx";
 import useLocalWriting from "./useLocalWriting.js";
 import { parseWorldJSON } from "./worldTicks.js";
-import { worldHref } from "./worldWorkspace.js";
 import WorldViews from "./WorldViews.jsx";
+import WorldRelationships from "./WorldRelationships.jsx";
 import {
   conversationQuestion,
   detectIntent,
   workflows,
+  worldHref,
+  pinParams,
 } from "./worldWorkspace.js";
 
-function PinnedViews({ api, path, pin, onInspect }) {
+function PinnedViews({ api, path, pin, onInspect, onExplore }) {
   const [page, setPage] = useState(null);
   const [error, setError] = useState("");
-  const params = new URLSearchParams({
-    revision: String(pin.revision),
-    timeline: pin.timeline,
-    limit: "500",
-  });
-  if (pin.at != null && pin.at !== "") params.set("at", String(pin.at));
+  const params = pinParams(pin, { limit: "500" });
   const url = `${path}/canon?${params}`;
   useEffect(() => {
     let active = true;
@@ -48,6 +45,13 @@ function PinnedViews({ api, path, pin, onInspect }) {
         onInspect({ ...pin, id: link.getAttribute("href").slice(7) });
       }}
     >
+      <WorldRelationships
+        api={api}
+        path={path}
+        scope={pin}
+        onInspect={onInspect}
+        onExplore={onExplore}
+      />
       <WorldViews
         records={page.records}
         total={page.total}
@@ -168,6 +172,7 @@ export default function WorldWorkspace({
                   (k) => workflows[k] === input.workflow,
                 ),
                 text: m.result.answer,
+                question: input.text ?? input.question,
                 scope: pin,
                 result: {
                   ...m.result,
@@ -385,7 +390,14 @@ export default function WorldWorkspace({
       ),
     );
   }
-  function candidate(value, input, threadId = selected, messageId, refining) {
+  function candidate(
+    value,
+    input,
+    threadId = selected,
+    messageId,
+    refining,
+    question,
+  ) {
     const candidateScope = {
       worldId: scope.worldId,
       timeline: input.timeline,
@@ -401,6 +413,7 @@ export default function WorldWorkspace({
           "ask",
         scope: candidateScope,
         text: value.answer,
+        question: question ?? input.text ?? input.question,
         refinement: refining,
         result: {
           ...value,
@@ -553,7 +566,7 @@ export default function WorldWorkspace({
       } else
         result = await api(`${path}/reason`, input, { signal: request.signal });
       if (!request.signal.aborted) {
-        candidate(result, input, threadId, messageId, refining);
+        candidate(result, input, threadId, messageId, refining, text);
         setRefinement(null);
         if (refining) setIntent("auto");
       }
@@ -775,6 +788,12 @@ export default function WorldWorkspace({
                   archived={canon.world.archived}
                   session={session}
                   onInspect={onInspect}
+                  onExplore={(source) =>
+                    onExplore(
+                      source,
+                      conversation.saved ? conversation.id : undefined,
+                    )
+                  }
                   onEdit={onEdit}
                   onPropose={onPropose}
                   onReviewProposal={onReviewProposal}
@@ -836,7 +855,7 @@ export default function WorldWorkspace({
           <button onClick={() => setVisuals((v) => !v)} aria-expanded={visuals}>
             Relationships &amp; timeline
           </button>
-          <button onClick={onExplore}>Explore canon</button>
+          <button onClick={() => onExplore()}>Explore canon</button>
         </div>
         {visuals && (
           <PinnedViews
@@ -850,6 +869,9 @@ export default function WorldWorkspace({
             path={path}
             pin={appliedScope}
             onInspect={onInspect}
+            onExplore={(source) =>
+              onExplore(source, thread.saved ? thread.id : undefined)
+            }
           />
         )}
         <details>

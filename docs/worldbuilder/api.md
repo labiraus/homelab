@@ -217,6 +217,15 @@ The response's server-owned `deterministic` metadata identifies the checked revi
 
 `GET /api/worlds/{world}/records/{id}/connections?revision=...&timeline=...&at=...&limit=...&offset=...` returns direct forward/back typed references as `{recordId,revision,timeline,records,total}`. It checks world membership and root visibility, uses one immutable snapshot, applies half-open fictional-time and timeline visibility, and paginates deterministic record order. A missing/invisible root returns 404; no text/attribute URL becomes a relationship. UI exploration preserves the inspected revision/timeline/time when following another record, including records outside the current wiki page. It does not create a graph store or mutate canon.
 
+Add `kind=relationship` to focus on a visible entity. The server counts only
+published relationship records with that entity as subject or target, sorts by
+record ID and then applies the offset and limit. The response adds `labels`, a map
+from ID to name for the focus and the visible endpoints and sources on this page.
+An edge retains its direction and reference IDs even if a referenced record is
+outside the selected time. Clients must leave unavailable targets disabled.
+A visible non-entity focus or an unsupported nonempty kind returns 422.
+Omitting `kind` preserves general reference traversal.
+
 The wiki's relationship graph and chronology derive only from its loaded canonical response at the submitted scope. They report loaded/total coverage, retain search filters and grow through the existing pinned pagination. Graph focus and the full loaded relationship table expose explicit edges; the legible SVG diagram is bounded to 24 nodes/36 edges, with record/source links using the same scoped resolver. Chronology uses exact integer ordering (including signed extremes), stable ID ties and half-open intervals, with chronological spacing explicitly unrelated to elapsed duration. Neither view includes staged edits, provisional stories or an independently fetched catalog. No additional API, datastore or deployment flag is required.
 
 ## Reviewed calendars and full-range date facts

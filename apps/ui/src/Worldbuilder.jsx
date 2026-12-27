@@ -479,6 +479,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
   const reviewQueue = useRef(null);
   const heading = useRef(null);
   const inspectorReturn = useRef(null);
+  const graphReturn = useRef(null);
   const layout = useRef(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -538,6 +539,15 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
     return () => window.removeEventListener("hashchange", sync);
   }, [worldId]);
   useEffect(() => {
+    if (section === "workspace" && graphReturn.current) {
+      const { trigger } = graphReturn.current;
+      graphReturn.current = null;
+      if (trigger?.isConnected && !trigger.closest("[hidden]")) {
+        trigger.focus();
+        return;
+      }
+    }
+    if (section !== "explore") graphReturn.current = null;
     if (section === "workspace" && prompt)
       layout.current?.querySelector(".wb-composer textarea")?.focus();
     else heading.current?.focus({ preventScroll: true });
@@ -1083,7 +1093,11 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
               <>
                 <button
                   className="wb-return"
-                  onClick={() => navigate("workspace")}
+                  onClick={() =>
+                    navigate("workspace", {
+                      conversation: graphReturn.current?.conversation,
+                    })
+                  }
                   aria-label="Back to conversation"
                 >
                   <span aria-hidden="true">←</span>{" "}
@@ -1206,7 +1220,21 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                     inspectorReturn.current = document.activeElement;
                     setInspector(source);
                   }}
-                  onExplore={() => navigate("explore")}
+                  onExplore={(source, conversation) => {
+                    if (!source) return navigate("explore");
+                    graphReturn.current = {
+                      trigger: document.activeElement,
+                      conversation,
+                    };
+                    inspectorReturn.current = heading.current;
+                    navigate("explore", {
+                      record: source.id,
+                      revision: source.revision,
+                      timeline: source.timeline,
+                      at: source.at,
+                      conversation,
+                    });
+                  }}
                   onStories={(text) => {
                     if (text)
                       setPremiseCandidate({

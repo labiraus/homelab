@@ -225,6 +225,13 @@ func route(w http.ResponseWriter, r *http.Request, sc *scope, path []string) (an
 		if err != nil {
 			return nil, err
 		}
+		switch r.URL.Query().Get("kind") {
+		case "relationship":
+			return relationshipPage(snapshot, path[1], timeline, revision, at, limit, offset)
+		case "":
+		default:
+			return nil, bad("unsupported connection kind")
+		}
 		records, err := Connections(snapshot, path[1], timeline, at)
 		if err != nil {
 			return nil, err

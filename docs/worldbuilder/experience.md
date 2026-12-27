@@ -174,20 +174,34 @@ the detailed editor in the same card, generated/working comparison, explicit
 refinement, stable shared-result IDs and save/review/return handoffs. Refinement uses
 the existing 4,000-byte question bound and refuses oversized context before inference.
 The transcript displays the authored text separately from the model context when
-the API supports it. The relationship view reads up to 500 records at the thread’s
-pin independently of the last Explore query. While mounted, a failed message
+the API supports it. While mounted, a failed message
 submission survives polling. An unchanged retry reuses the original request and
 ID. Edited requests receive new IDs. A generated turn or proposal save leaves
 independent manual narration and staged edits intact.
+
+Ask recognizes common English relationship questions. It checks the first four
+citations at the answer’s pin, including the endpoints of cited relationships.
+A single matching name or a sole cited entity can open the graph directly.
+Otherwise the user can choose a named record or search by name or ID. **Show
+relationships** on an entity preview opens the same view. The user can also
+search from **Relationships & timeline** without sending an AI request.
+
+Each page shows up to four [direct published relationships](api.md#scoped-connection-traversal)
+in their original direction. Select an endpoint to move the focus, a predicate
+to inspect the edge, or a source to read its evidence. **Previous focus** restores
+the prior page. **Open in Explore** opens the selected entity at the same pin.
+**Back to conversation** restores the mounted answer and selection. The separate
+workspace overview still loads up to 500 records independently of Explore filters.
+An offline device can derive focused pages from a complete download at that pin.
 
 Unsaved candidate edits and comparisons remain memory-only across mounted thread/
 section navigation and polling. Refresh/world exit can lose them. Explicit device
 saves use the separate durable queue; receipts distinguish queued from server-saved.
 No durable candidate-version or task-to-proposal-link endpoint is implied.
 
-Still-required experience work includes subject-focused natural-language graph
-composition, full consequential-change presentation in the originating response,
-complete selection/return continuity, durable candidate history and task links.
+Still-required experience work includes filtering relationships by the requested
+predicate or entity type, presenting the consequences of changes in the response,
+restoring selections across reloads, durable candidate history and task links.
 Broader semantic consequence/uncertainty quality requires a real model. The six
 journeys below are acceptance requirements, not blanket claims of completion.
 

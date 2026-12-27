@@ -58,7 +58,7 @@ compiled assets with `browser/image-smoke.py` inside the image with networking o
 | Threads, pins, composer and result continuity | `src/WorldWorkspace.jsx`, `src/worldWorkspace.js` |
 | Answers, sources and editable candidates | `src/WorldResponse.jsx`, `src/WorldDraftArtifact.jsx` |
 | Structured records, governance and reconciliation | `src/WorldRecordEditor.jsx`, `src/WorldAdministration.jsx`, `src/WorldHistory.jsx` |
-| Scoped graph/chronology and branch origin | `src/WorldViews.jsx`, `src/WorldTimelineBranch.jsx` |
+| Focused relationships, overview, chronology and branch origin | `src/WorldRelationships.jsx`, `src/WorldViews.jsx`, `src/WorldTimelineBranch.jsx` |
 | Private setup and scenes | `src/WorldStorySetup.jsx`, `src/WorldStoryScene.jsx` |
 | Device writing and immutable queue | `src/worldOffline.js`, `src/useLocalWriting.js` |
 | Shared styles | `src/styles.css`, `src/editorial.css` |
@@ -72,7 +72,10 @@ outside JavaScript's safe range; unsupported browsers report update-required.
 Shared messages and final results persist when the API advertises support. The
 `conversationText` and `reasonReferences` capabilities control optional request
 fields. Play stays private. The active thread supplies the displayed pin and
-relationship view independently of Explore filters. Unsent shared messages
+relationship view independently of Explore filters. From an Ask preview, **Show
+relationships** opens a paged view of published edges. **Open in Explore** carries
+the selected record and the saved conversation ID when available. The selection
+and page history last while the answer is mounted. Unsent shared messages
 survive polling while mounted. An unchanged retry sends the same ID and body.
 Unsaved candidate edits survive mounted section/thread navigation and polling.
 Reloading or leaving the world or account can lose them. Save receipts distinguish

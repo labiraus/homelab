@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import WorldRelationships from "./WorldRelationships.jsx";
 import WorldDraftArtifact from "./WorldDraftArtifact.jsx";
 import { Findings } from "./WorldFindings.jsx";
-import { citationScope, humanLabel } from "./worldWorkspace.js";
+import { citationScope, humanLabel, pinParams } from "./worldWorkspace.js";
 
 export function RecordSummary({ record }) {
   if (!record) return <p>Absent</p>;
@@ -89,24 +90,45 @@ export function OperationCards({ operations = [] }) {
   );
 }
 
-function SourcePreview({ api, path, scope, onInspect }) {
+function readPinnedRecord(api, path, scope, id) {
+  const params = pinParams(scope);
+  return api(`${path}/records/${encodeURIComponent(id)}?${params}`).then(
+    ({ record }) => {
+      if (!record || record.id !== id)
+        throw Error("Record unavailable at this pin.");
+      return record;
+    },
+  );
+}
+
+function SourcePreview({ api, path, scope, onInspect, onResolve, onFocus }) {
   const [record, setRecord] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    api(
-      `${path}/records/${encodeURIComponent(scope.id)}?${new URLSearchParams({ revision: String(scope.revision), timeline: scope.timeline, ...(scope.at ? { at: scope.at } : {}) })}`,
-    )
-      .then((data) => {
-        if (active) setRecord(data.record);
+    readPinnedRecord(api, path, scope, scope.id)
+      .then((record) => {
+        if (!active) return;
+        setRecord(record);
+        onResolve?.(scope.id, record);
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (!active) return;
+        setError(e.message);
+        onResolve?.(scope.id, null);
       });
     return () => {
       active = false;
     };
-  }, [api, path, scope.id, scope.revision, scope.timeline, scope.at]);
+  }, [
+    api,
+    path,
+    scope.id,
+    scope.revision,
+    scope.timeline,
+    scope.at,
+    onResolve,
+  ]);
   return (
     <article className="wb-source-preview">
       {record ? (
@@ -135,7 +157,150 @@ function SourcePreview({ api, path, scope, onInspect }) {
       >
         Open source <span aria-hidden="true">→</span>
       </button>
+      {onFocus && record?.kind === "entity" && (
+        <button onClick={(e) => onFocus(record.id, e.currentTarget)}>
+          Show relationships
+        </button>
+      )}
     </article>
+  );
+}
+
+// Use only the submitted question and pinned canon previews. Model prose is
+// neither a record identifier nor evidence of a relationship.
+function AnswerSources({ message, api, path, onInspect, onExplore }) {
+  const { result, scope, question } = message;
+  const [previews, setPreviews] = useState(new Map());
+  const [view, setView] = useState({});
+  const opener = useRef(null);
+  const reopen = useRef(null);
+  function open(id, button) {
+    opener.current = button;
+    setView((old) => ({ id, selection: (old.selection || 0) + 1 }));
+  }
+  useEffect(() => {
+    if (view.closed) (opener.current ?? reopen.current)?.focus();
+  }, [view.closed]);
+  const resolve = useCallback((id, record) => {
+    setPreviews((old) => new Map(old).set(id, record));
+  }, []);
+  const sources = (result.citations || []).map((c) => {
+    const pin = citationScope(c, scope.worldId);
+    if (!pin) return null;
+    return scope.at != null && scope.at !== "" ? { ...pin, at: scope.at } : pin;
+  });
+  const samePin = (pin) =>
+    pin?.revision === scope.revision && pin.timeline === scope.timeline;
+  const ask = result.workflow === "canon_query";
+  const automatic =
+    ask &&
+    api &&
+    /\b(relationships?|connections?|related|connected|influences?|allies|allied|rivals?|enemies|alliances?)\b/i.test(
+      question,
+    );
+  const cited = new Set(
+    sources
+      .slice(0, 4)
+      .filter(samePin)
+      .map((pin) => pin.id),
+  );
+  const ready = [...cited].every((id) => previews.has(id));
+  // A citation may be the edge itself. Fetch only its two endpoints, once
+  // the preview reads settle, and never walk a second hop automatically.
+  const ids = new Set(cited);
+  for (const id of cited) {
+    const r = previews.get(id);
+    if (r?.kind === "relationship") {
+      ids.add(r.subject);
+      ids.add(r.target);
+    }
+  }
+  const missing = ready ? [...ids].filter((id) => id && !previews.has(id)) : [];
+  const pending = JSON.stringify(missing);
+  const { revision, timeline, at } = scope;
+  useEffect(() => {
+    if (!automatic || pending === "[]") return;
+    let active = true;
+    const reads = JSON.parse(pending).map(async (id) => [
+      id,
+      await readPinnedRecord(api, path, { revision, timeline, at }, id).catch(
+        () => null,
+      ),
+    ]);
+    Promise.all(reads).then((entries) => {
+      if (active) setPreviews((old) => new Map([...old, ...entries]));
+    });
+    return () => {
+      active = false;
+    };
+  }, [automatic, api, path, revision, timeline, at, pending]);
+  const entities = [...ids]
+    .map((id) => previews.get(id))
+    .filter((r) => r?.kind === "entity");
+  const words = (text) =>
+    (text || "")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu)
+      ?.join(" ") || "";
+  const prompt = ` ${words(question)} `;
+  const named = entities.filter(
+    (r) => r.label && prompt.includes(` ${words(r.label)} `),
+  );
+  const suggested =
+    named.length === 1
+      ? named[0]
+      : entities.length === 1 && cited.has(entities[0].id)
+        ? entities[0]
+        : null;
+  const show =
+    !view.closed && (view.id || (automatic && ready && !missing.length));
+  return (
+    <>
+      {show && (
+        <WorldRelationships
+          key={view.selection ?? 0}
+          focusOnOpen={!!view.selection}
+          api={api}
+          path={path}
+          scope={scope}
+          initialId={view.id ?? suggested?.id}
+          choices={entities}
+          onInspect={onInspect}
+          onExplore={onExplore}
+          onClose={() => setView({ closed: true })}
+        />
+      )}
+      {automatic && view.closed && (
+        <button ref={reopen} onClick={() => open()}>
+          Reopen relationships
+        </button>
+      )}
+      <details open={result.workflow !== "canon_proposal"}>
+        <summary>Published sources · {sources.length}</summary>
+        <div className="wb-chips" aria-label="Published sources">
+          {sources.map((pin, index) => {
+            const c = result.citations[index];
+            if (!pin) return <span key={c}>Source unavailable</span>;
+            const selectable = ask && samePin(pin);
+            return api && index < 4 ? (
+              <SourcePreview
+                key={c}
+                api={api}
+                path={path}
+                scope={pin}
+                onInspect={onInspect}
+                onResolve={selectable && automatic ? resolve : undefined}
+                onFocus={selectable ? open : undefined}
+              />
+            ) : (
+              <button key={c} onClick={() => onInspect(pin)}>
+                Open source · {pin.id}
+              </button>
+            );
+          })}
+        </div>
+      </details>
+    </>
   );
 }
 
@@ -147,6 +312,7 @@ export default function WorldResponse({
   archived,
   session,
   onInspect,
+  onExplore,
   onEdit,
   onPropose,
   onSaveTurn,
@@ -202,7 +368,9 @@ export default function WorldResponse({
         </span>
         <span>
           Revision {result.baseRevision} · {message.scope.timeline}
-          {message.scope.at ? ` · time ${message.scope.at}` : ""}
+          {message.scope.at != null && message.scope.at !== ""
+            ? ` · time ${message.scope.at}`
+            : ""}
         </span>
       </header>
       <p className="wb-prose">{result.answer}</p>
@@ -246,33 +414,13 @@ export default function WorldResponse({
       {!result.citations?.length && (
         <p className="wb-muted">No published sources returned.</p>
       )}
-      <details open={!proposal}>
-        <summary>Published sources · {result.citations?.length || 0}</summary>
-        <div className="wb-chips" aria-label="Published sources">
-          {result.citations?.map((c, index) => {
-            const citation = citationScope(c, message.scope.worldId);
-            const scope = citation && {
-              ...citation,
-              ...(message.scope.at ? { at: message.scope.at } : {}),
-            };
-            return scope && api && index < 4 ? (
-              <SourcePreview
-                key={c}
-                api={api}
-                path={path}
-                scope={scope}
-                onInspect={onInspect}
-              />
-            ) : scope ? (
-              <button key={c} onClick={() => onInspect(scope)}>
-                Open source · {scope.id}
-              </button>
-            ) : (
-              <span key={c}>Source unavailable</span>
-            );
-          })}
-        </div>
-      </details>
+      <AnswerSources
+        message={message}
+        api={api}
+        path={path}
+        onInspect={onInspect}
+        onExplore={onExplore}
+      />
       {result.workflow === "consistency_check" && (
         <Findings result={result} at={message.scope.at} onInspect={onInspect} />
       )}

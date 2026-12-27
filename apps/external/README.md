@@ -127,6 +127,9 @@ Lifecycle delivery to the browser is best-effort. The document processing path r
 Worldbuilder route families include worlds/membership/administration, canon/history,
 changes/review/publication, reasoning, private definitions/sessions/generations,
 shared conversations, established accounts, activity and cross-world search.
+The [connections route](../../docs/worldbuilder/api.md#scoped-connection-traversal)
+accepts `kind=relationship` for paged incoming and outgoing edges with names
+resolved from the same visible snapshot.
 Generation releases the world lock during model calls, then verifies current
 membership and mutable state before recording a result. Shared messages preserve
 the writer's text separately from generation context in their request JSON.

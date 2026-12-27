@@ -4,7 +4,7 @@
  * @typedef {{worldId:string,timeline:string,revision:number,at?:string}} Scope
  * @typedef {{action:'put'|'delete',id?:string,record?:{id:string,kind:string,[key:string]:unknown}}} Operation
  * @typedef {{answer:string,baseRevision:number,workflow:Workflow,citations:string[],operations:Operation[],unknown?:boolean,sessionId?:string,sessionVersion?:number,memorySummary?:string,choices?:Array<{id:string,label:string,direction:string}>}} ReasonResult
- * @typedef {{id:string,role:'user'|'assistant',intent:Intent,scope:Scope,text:string,result?:ReasonResult}} Message
+ * @typedef {{id:string,role:'user'|'assistant',intent:Intent,scope:Scope,text:string,question?:string,result?:ReasonResult}} Message
  */
 export const sections = {
   workspace: "Workspace",
@@ -43,6 +43,16 @@ export function worldHref(worldId, section = "workspace", params = {}) {
   );
   return `#/worlds/${encodeURIComponent(worldId)}/${section}${query.size ? `?${query}` : ""}`;
 }
+export function pinParams(scope, extra = {}) {
+  const params = new URLSearchParams({
+    revision: String(scope.revision),
+    timeline: scope.timeline,
+    ...extra,
+  });
+  if (scope.at != null && scope.at !== "") params.set("at", String(scope.at));
+  return params;
+}
+
 export function citationScope(citation, worldId) {
   if (typeof citation !== "string") return null;
   const parts = citation.split(":");

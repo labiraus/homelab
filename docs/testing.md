@@ -67,6 +67,12 @@ The first flow also saves a provisional event as a private story turn, reloads/r
 
 Date acceptance in the browser/database gate includes both signed int64 extremes, editing a one-tick interval, numeric/string retry equivalence, half-open boundaries and historical reads after deletion. Processor tests additionally inspect exact dates across the real HTTP handler/provider prompt/model-candidate boundary; MCP tests check delegated signatures and structured evidence. These fixtures exercise no LAN services.
 
+The database browser flow also searches for an entity, follows an incoming or
+outgoing [relationship](worldbuilder/api.md#scoped-connection-traversal) and opens
+its published source. The separate workspace fixture checks automatic graph
+selection from Ask, saved-result refresh, keyboard focus and return from Explore
+at the original revision and time. It uses scripted replies.
+
 The graph/chronology browser scenario includes mouse/keyboard SVG navigation, extreme-date chronology, exclusion of staged candidates, historical revision reads, half-open end filtering and alternate-timeline isolation. It saves a fixture-only `canon-views.png` in Playwright's test output directory for visual review. Component tests additionally exercise reverse/self edges, bounded diagrams with complete tables, focus on omitted nodes, exact adjacent large dates, ASCII ID ties and partial-page coverage.
 
 ### Custom-resource schemas
