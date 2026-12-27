@@ -427,6 +427,26 @@ long enough for bounded manager/CSI/engine downloads across active nodes. Only
 new, confirmed empty faulted volumes are candidates for recreation; data-bearing
 volumes require their own recovery. Disk UUID repair is described above.
 
+### Longhorn and NATS release recovery
+
+Compare the Longhorn `current-longhorn-version` setting, manager image and
+last deployed Helm revision in `flux-system` with the requested chart. A
+failed pre-upgrade hook can leave the previous manager serving. Follow the
+[one-minor upgrade path](https://longhorn.io/docs/1.12.2/deploy/upgrade/).
+For a running 1.11 installation, publish 1.12 first. Verify the new managers,
+CSI components, attached volume health and read-write replicas before
+advancing to [1.13](https://longhorn.io/docs/1.13.1/deploy/upgrade/).
+Keep the compatibility check enabled. Treat volume engine upgrades separately
+from manager reconciliation. Never detach unavailable workers' volumes to
+make a release appear healthy.
+
+For [rolling NATS upgrades](https://docs.nats.io/learn/deployment/rolling-upgrades),
+check the three StatefulSet pods, metadata leader and each stream leader's
+replica currency and lag. Verify the claim template is unchanged and repeat
+the checks after reconciliation. A timed-out Helm release can have all three
+servers running on its requested image. Check the live server versions before
+choosing another release. Preserve the existing stream and consumer state.
+
 ## Flux reconciliation recovery
 
 Inspect the controller Deployment's node selector before restarting it. A hard

@@ -48,6 +48,7 @@ Read [development](../docs/development.md) and [operations](../docs/operations.m
 
 ## Flux Troubleshooting
 
+- Check Longhorn's running manager version independently of a failed chart version. Advance one minor per verified rollout and keep the pre-upgrade hook enabled. See [release recovery](../docs/recovery.md#longhorn-and-nats-release-recovery).
 - Start by identifying the owning Flux objects: the `OCIRepository` that fetches the chart and the `HelmRelease` that applies it.
 - If a deployment is stale, check whether the chart was actually published by GitHub Actions before assuming Flux is broken.
 - Check Flux controller scheduling and renewed leader leases after a node outage. A live-only hostname pin can strand the Helm controller on a failed worker; old Ready release conditions do not prove ongoing reconciliation. Follow the diagnosed selector-recovery procedure in `docs/recovery.md`.

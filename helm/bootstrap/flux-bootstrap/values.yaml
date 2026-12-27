@@ -158,7 +158,8 @@ metallb:
     name: longhorn
     url: https://charts.longhorn.io
   chart: longhorn
-  version: 1.13.0
+  # Upgrade one minor at a time. Verify managers and replicas before the next step.
+  version: 1.12.2
   targetNamespace: longhorn-system
   values:
     defaultSettings:
