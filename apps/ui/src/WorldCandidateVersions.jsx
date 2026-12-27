@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import {
   candidateLibrary,
   deviceActor,
+  downloadWriting,
+  exportCandidate,
+  importCandidate,
   keepCandidate,
   offlineEnabled,
   onDeviceChange,
@@ -65,13 +68,12 @@ export default function WorldCandidateVersions({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  async function keep() {
+  async function act(action) {
     setSaving(true);
     setNotice("");
     setError("");
     try {
-      await keepCandidate(name, operations, reason);
-      setNotice("Version kept on this device.");
+      setNotice(await action());
     } catch (e) {
       setError(e.message);
     } finally {
@@ -82,20 +84,50 @@ export default function WorldCandidateVersions({
     <section className="wb-versions" aria-label="Device versions">
       {!saved && (
         <button
-          onClick={keep}
+          onClick={() =>
+            act(async () => {
+              await keepCandidate(name, operations, reason);
+              return "Version kept on this device.";
+            })
+          }
           disabled={disabled || saving || !operations.length}
         >
           Keep version on this device
         </button>
       )}
       {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">Could not keep this version. {error}</p>}
+      {error && (
+        <p role="alert">Could not complete the version action. {error}</p>
+      )}
       <details>
         <summary>Device versions · {versions.length}</summary>
         <p className="wb-muted">
-          These copies stay on this device unless you export them. Restoring
-          replaces working edits and the reason. It does not submit a proposal.
+          To move one version, export it and open this same answer on your other
+          device. The file contains your account, edits and reason in plain
+          text. Keep it private. Importing adds a copy. Restore it separately to
+          replace your working edits without submitting a proposal.
         </p>
+        <label>
+          Import a version for this answer
+          <input
+            type="file"
+            accept="application/json,.json"
+            disabled={disabled || saving}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              const account = deviceActor();
+              void act(async () => {
+                const text = await file.text();
+                if (account !== deviceActor()) throw Error("Account changed.");
+                return (await importCandidate(name, text))
+                  ? "Version imported. Working edits are unchanged."
+                  : "This version is already on this device.";
+              });
+            }}
+          />
+        </label>
         {versions.map((v, i) => (
           <article key={v.id}>
             <strong>
@@ -115,6 +147,18 @@ export default function WorldCandidateVersions({
               }}
             >
               Restore version {versions.length - i}
+            </button>
+            <button
+              disabled={disabled || saving}
+              onClick={() =>
+                act(async () => {
+                  const text = await exportCandidate(name, v.id);
+                  downloadWriting(`worldbuilder-version-${v.id}.json`, text);
+                  return "Version exported. Keep the file private.";
+                })
+              }
+            >
+              Export version {versions.length - i}
             </button>
           </article>
         ))}

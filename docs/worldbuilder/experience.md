@@ -192,8 +192,12 @@ relationship and the other entity’s type.
 
 “Which factions influence the Council of Ashfall?” can offer an incoming filter.
 “Which factions does the Council of Ashfall influence?” can offer an outgoing
-one. The shortcut requires one named focus among the scoped previews, a single
-published `influence` or `influences` predicate and a unique matching type label.
+one. The shortcut recognizes active and passive questions about influence,
+support, opposition, advice and backing. For example, “Which factions are
+backed by the Council?” and “Which factions does the Council back?” both
+ask about outgoing backing. The shortcut requires one named focus among the
+scoped previews, one matching published predicate such as `back` or `backs`,
+and one type label matching the noun or its simple plural.
 The initial graph shows both directions. Selecting the shortcut applies all
 three filters. Adjust or clear them without asking again. Ambiguous matches,
 other verbs and manually selected entities retain the ordinary filter controls.
@@ -232,9 +236,30 @@ These links are local to this browser. Other members see ordinary saved
 conversation results and authorized proposals. Private play and temporary
 conversations have no shared candidate history.
 
-Remaining work includes testing more question forms and predicates, evaluating
-narrative consequences and uncertainty with real models, and carrying draft
-history and links across devices. The six journeys below define acceptance.
+### Moving a draft between devices
+
+1. Enable offline writing. Open a saved conversation result and choose
+   **Keep version on this device**. Under **Device versions**, export the
+   version you want. Keep the JSON file private. It includes your account,
+   original answer identifiers, scope, edits, reason and timestamp in plain text.
+2. On the second device, sign in to the same account, enable offline writing
+   and open the same saved answer. Choose **Import a version for this answer**.
+   The account, world, conversation, result, revision, timeline and exact time
+   must match. Importing the same version twice leaves one copy. Conflicting
+   edits under an existing version ID are refused.
+3. Review the imported version and choose **Restore** to replace the current
+   working edits. Preview the changes before saving. The server still checks
+   current authority and the original revision when you save.
+
+This file excludes private sessions, other versions, queued requests and
+proposal receipts. Import never submits a change, starts inference or replaces
+the shared answer. The account menu's **Export all local writing** makes a
+broader backup that includes queued work. Keep those files private too.
+Sign-out locks browser copies. Clearing local data removes them. Neither action
+can revoke downloaded files. Use files from your own trusted devices only.
+
+Automatic cross-device history and shared proposal links remain open. The
+six journeys below define acceptance.
 
 ## Behavioral acceptance journeys
 

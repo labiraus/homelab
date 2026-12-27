@@ -10,6 +10,8 @@ import {
   candidateKey,
   candidateLibrary,
   keepCandidate,
+  exportCandidate,
+  importCandidate,
   cacheRead,
   deviceQueue,
   lockDevice,
@@ -102,6 +104,111 @@ describe("Durable account-separated authoring", () => {
       keepCandidate(key, request.operations, "Blocked"),
     ).rejects.toThrow(/not enabled/);
   });
+  it("transfers only one kept version and merges concurrent imports without replaying work", async () => {
+    const scope = { revision: 4, timeline: "main", at: 0 };
+    const name = candidateKey("/w", "thread", "reply", scope);
+    const request = body();
+    request.operations[0].record.from = "-9223372036854775808";
+    request.operations[0].record.until = "9223372036854775807";
+    await keepCandidate(name, request.operations, "Take this");
+    const [version] = (await candidateLibrary("/w")).get(name).versions;
+    await keepCandidate(name, request.operations, "Leave this");
+    await saveLocalDraft("story", { narration: "Private story" });
+    await worldRequest("/w/changes", request, { candidateKey: name }, offline);
+    const text = await exportCandidate(name, version.id);
+    expect(JSON.parse(text)).toEqual({
+      format: "worldbuilder-candidate-v1",
+      account: "author@example.test",
+      draft: version,
+    });
+    await clearDevice();
+    await bindDeviceAccount("author@example.test");
+    await enableOffline();
+    const results = await Promise.all([
+      importCandidate(name, text),
+      importCandidate(name, text),
+    ]);
+    expect(results.sort()).toEqual([false, true]);
+    expect((await candidateLibrary("/w")).get(name)).toEqual({
+      versions: [version],
+      proposals: [],
+    });
+    expect(await deviceQueue()).toEqual([]);
+    expect(await loadLocalDraft("story")).toBeUndefined();
+    for (const other of [
+      candidateKey("/other", "thread", "reply", scope),
+      candidateKey("/w", "other", "reply", scope),
+      candidateKey("/w", "thread", "other", scope),
+      candidateKey("/w", "thread", "reply", { ...scope, timeline: "fork" }),
+      candidateKey("/w", "thread", "reply", { ...scope, revision: 5 }),
+      candidateKey("/w", "thread", "reply", { ...scope, at: undefined }),
+    ])
+      await expect(importCandidate(other, text)).rejects.toThrow(
+        /original scope/,
+      );
+    await bindDeviceAccount("other@example.test");
+    await enableOffline();
+    await expect(importCandidate(name, text)).rejects.toThrow(/account/);
+    await expect(exportCandidate(name, version.id)).rejects.toThrow(
+      /available/,
+    );
+    expect((await candidateLibrary("/w")).size).toBe(0);
+    lockDevice();
+    await expect(importCandidate(name, text)).rejects.toThrow(
+      /offline writing/,
+    );
+  });
+
+  it("refuses malformed versions and protects kept edits in both import formats", async () => {
+    const name = candidateKey("/w", "thread", "reply", {
+      revision: 4,
+      timeline: "main",
+    });
+    await keepCandidate(name, body().operations, "My copy");
+    const [version] = (await candidateLibrary("/w")).get(name).versions;
+    const file = JSON.parse(await exportCandidate(name, version.id));
+    for (const bad of [
+      { ...file, queue: [body()] },
+      { ...file, draft: { ...version, id: "../other" } },
+      { ...file, draft: { ...version, operations: [] } },
+      {
+        ...file,
+        draft: {
+          ...version,
+          operations: [{ action: "delete", id: "x", record: {} }],
+        },
+      },
+    ])
+      await expect(
+        importCandidate(name, JSON.stringify(bad)),
+      ).rejects.toThrow();
+    file.draft.operations[0].record.attributes = { description: {} };
+    await expect(importCandidate(name, JSON.stringify(file))).rejects.toThrow(
+      /Invalid/,
+    );
+    file.draft.operations[0].record = {
+      ...version.operations[0].record,
+      from: "9223372036854775808",
+    };
+    await expect(importCandidate(name, JSON.stringify(file))).rejects.toThrow(
+      /64-bit/,
+    );
+    file.draft = { ...version, reason: "Overwritten" };
+    await expect(importCandidate(name, JSON.stringify(file))).rejects.toThrow(
+      /different edits/,
+    );
+    const backup = JSON.parse(await exportDevice());
+    backup.drafts[0][1].reason = "Overwrite from full backup";
+    backup.drafts.unshift(["author@example.test\nessay", { text: "Rollback" }]);
+    await expect(importDevice(JSON.stringify(backup))).rejects.toThrow(
+      /different edits/,
+    );
+    expect(await loadLocalDraft("essay")).toBeUndefined();
+    expect((await candidateLibrary("/w")).get(name).versions).toEqual([
+      version,
+    ]);
+  });
+
   it("derives a focused page only from the downloaded revision and exact tick", async () => {
     const edge = {
       kind: "relationship",

@@ -9,6 +9,7 @@ import {
   citationScope,
   humanLabel,
   pinParams,
+  relationshipFilterHint,
   relationshipWords,
 } from "./worldWorkspace.js";
 
@@ -200,12 +201,14 @@ function AnswerSources({ message, api, path, onInspect, onExplore, bookmark }) {
   const samePin = (pin) =>
     pin?.revision === scope.revision && pin.timeline === scope.timeline;
   const ask = result.workflow === "canon_query";
+  const hint = ask && relationshipFilterHint(question);
   const automatic =
     ask &&
     api &&
-    /\b(relationships?|connections?|related|connected|influences?|allies|allied|rivals?|enemies|alliances?)\b/i.test(
-      question,
-    );
+    (Boolean(hint) ||
+      /\b(relationships?|connections?|related|connected|influences?|allies|allied|rivals?|enemies|alliances?)\b/i.test(
+        question,
+      ));
   const cited = new Set(
     sources
       .slice(0, 4)
@@ -268,7 +271,7 @@ function AnswerSources({ message, api, path, onInspect, onExplore, bookmark }) {
           path={path}
           scope={scope}
           initialId={view.id ?? suggested?.id}
-          question={automatic && !view.id && named.length === 1 ? question : ""}
+          filterHint={!view.id && named.length === 1 ? hint : undefined}
           choices={entities}
           onInspect={onInspect}
           onExplore={onExplore}

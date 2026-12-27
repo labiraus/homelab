@@ -11,6 +11,7 @@ import {
   syncDevice,
   exportDevice,
   importDevice,
+  downloadWriting,
   clearDevice,
   removeQueued,
   flushLocalWriting,
@@ -260,19 +261,14 @@ export default function WorldDevice({ pwa }) {
               <button
                 onClick={() =>
                   act(async () => {
-                    const blob = new Blob([await exportDevice()], {
-                      type: "application/json",
-                    });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = "worldbuilder-local-writing.json";
-                    a.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    downloadWriting(
+                      "worldbuilder-local-writing.json",
+                      await exportDevice(),
+                    );
                   })
                 }
               >
-                Export unsynced writing
+                Export all local writing
               </button>
               <label>
                 Import writing

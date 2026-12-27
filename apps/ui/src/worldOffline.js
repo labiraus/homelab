@@ -1,5 +1,6 @@
 import { openDB } from "idb";
-import { parseWorldJSON } from "./worldTicks.js";
+import { exactTick, parseWorldJSON } from "./worldTicks.js";
+import { calendarFromDraft } from "./worldCalendar.js";
 
 let actor = "";
 let database;
@@ -152,7 +153,7 @@ export async function loadLocalDraft(name) {
   return value;
 }
 // Each explicit version has its own key so concurrent tabs cannot overwrite
-// one another. Only the account-bound device export carries these drafts.
+// one another. The same key identifies the originating answer on another device.
 export function candidateKey(path, threadId, resultId, scope) {
   return `${path}/candidates/${JSON.stringify([threadId, resultId, scope.revision, scope.timeline, String(scope.at ?? "")])}`;
 }
@@ -163,6 +164,172 @@ export async function keepCandidate(name, operations, reason) {
   await saveLocalDraft(`${name}/${id}`, version);
   changed();
   channel?.postMessage({ changed: true });
+}
+
+const candidateFormat = "worldbuilder-candidate-v1";
+const versionID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const recordID = /^[a-zA-Z0-9_-]{1,64}$/;
+
+function validDraft(v) {
+  return (
+    typeof v?.reason === "string" &&
+    Array.isArray(v.operations) &&
+    v.operations.length > 0 &&
+    v.operations.length <= 100 &&
+    v.operations.every(
+      (op) =>
+        typeof op?.id === "string" &&
+        (op.action === "delete" ||
+          (op.action === "put" &&
+            op.record?.id === op.id &&
+            typeof op.record.kind === "string" &&
+            (op.record.label === undefined ||
+              typeof op.record.label === "string"))),
+    )
+  );
+}
+
+// Validate file structure before it reaches an editor. Canon validity and
+// current permission to save are always checked independently by external.
+function checkCandidate(v, name) {
+  const invalid = () => {
+    throw Error("Invalid draft version.");
+  };
+  if (
+    !validDraft(v) ||
+    v.name !== name ||
+    typeof v.id !== "string" ||
+    !versionID.test(v.id) ||
+    !Number.isSafeInteger(v.createdAt) ||
+    v.createdAt < 0 ||
+    v.createdAt > 8640000000000000 ||
+    Object.keys(v).some(
+      (k) => !["name", "id", "operations", "reason", "createdAt"].includes(k),
+    )
+  )
+    invalid();
+  const ids = new Set();
+  for (const op of v.operations) {
+    if (
+      !recordID.test(op.id) ||
+      ids.has(op.id) ||
+      Object.keys(op).some((k) => !["action", "id", "record"].includes(k))
+    )
+      invalid();
+    ids.add(op.id);
+    if (op.action === "delete") {
+      if (op.record !== undefined) invalid();
+      continue;
+    }
+    const r = op.record;
+    for (const [k, val] of Object.entries(r)) {
+      if (val === undefined) continue; // Optional editor fields omitted on export.
+      if (["attributes", "fields", "relations"].includes(k)) {
+        if (
+          !val ||
+          typeof val !== "object" ||
+          Array.isArray(val) ||
+          Object.values(val).some((item) => typeof item !== "string")
+        )
+          invalid();
+      } else if (k === "references") {
+        if (!Array.isArray(val) || val.some((id) => typeof id !== "string"))
+          invalid();
+      } else if (k === "from" || k === "until") {
+        exactTick(val);
+      } else if (k === "calendar") {
+        calendarFromDraft(val);
+      } else if (k === "reviewPolicy") {
+        if (!Number.isSafeInteger(val?.requiredApprovals)) invalid();
+      } else if (k === "value") {
+        if (
+          typeof val !== "boolean" &&
+          typeof val !== "string" &&
+          !Number.isFinite(val)
+        )
+          invalid();
+        if (
+          r.valueType === "tick" &&
+          (typeof val !== "string" || String(exactTick(val)) !== val)
+        )
+          invalid();
+      } else if (typeof val !== "string") invalid();
+    }
+  }
+}
+
+export async function exportCandidate(name, id) {
+  const account = actor;
+  const draft = await loadLocalDraft(`${name}/${id}`);
+  if (!offlineEnabled() || account !== actor) throw Error("Account changed.");
+  if (!draft || draft.id !== id) throw Error("Version no longer available.");
+  checkCandidate(draft, name);
+  return JSON.stringify({ format: candidateFormat, account, draft }, null, 2);
+}
+
+// Both the full backup and the per-answer import must preserve existing
+// versions. Read and insert in the same transaction, including across tabs.
+async function insertCandidate(store, k, draft) {
+  const old = await store.get(k);
+  if (old === undefined) {
+    await store.add(draft, k);
+    return true;
+  }
+  if (JSON.stringify(old) !== JSON.stringify(draft))
+    throw Error(
+      "This version ID already has different edits. Your copy was kept.",
+    );
+  return false;
+}
+
+export async function importCandidate(name, text) {
+  const account = actor;
+  if (!offlineEnabled())
+    throw Error("Enable offline writing before importing.");
+  const file = parseWorldJSON(text);
+  if (
+    file?.format !== candidateFormat ||
+    file.account !== account ||
+    file.draft?.name !== name ||
+    Object.keys(file).some((k) => !["format", "account", "draft"].includes(k))
+  )
+    throw Error(
+      "Choose a version exported for this account, answer and original scope.",
+    );
+  checkCandidate(file.draft, name);
+  const d = await db();
+  if (actor !== account || !offlineEnabled()) throw Error("Account changed.");
+  const tx = d.transaction("drafts", "readwrite");
+  try {
+    const added = await insertCandidate(
+      tx.store,
+      key(`${name}/${file.draft.id}`, account),
+      file.draft,
+    );
+    if (actor !== account || !offlineEnabled()) throw Error("Account changed.");
+    await tx.done;
+    changed();
+    channel?.postMessage({ changed: true });
+    return added;
+  } catch (e) {
+    try {
+      tx.abort();
+    } catch {}
+    await tx.done.catch(() => {});
+    throw e;
+  }
+}
+
+export function downloadWriting(filename, text) {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function candidateLibrary(path) {
@@ -180,23 +347,8 @@ export async function candidateLibrary(path) {
     if (!library.has(name)) library.set(name, { versions: [], proposals: [] });
     return library.get(name);
   };
-  const valid = (v) =>
-    typeof v?.reason === "string" &&
-    Array.isArray(v.operations) &&
-    v.operations.length > 0 &&
-    v.operations.length <= 100 &&
-    v.operations.every(
-      (op) =>
-        typeof op?.id === "string" &&
-        (op.action === "delete" ||
-          (op.action === "put" &&
-            op.record?.id === op.id &&
-            typeof op.record.kind === "string" &&
-            (op.record.label === undefined ||
-              typeof op.record.label === "string"))),
-    );
   for (const version of versions
-    .filter(valid)
+    .filter(validDraft)
     .sort((a, b) => b.createdAt - a.createdAt)) {
     if (typeof version.name === "string" && version.name.startsWith(prefix))
       entry(version.name).versions.push(version);
@@ -206,7 +358,7 @@ export async function candidateLibrary(path) {
       item.path === `${path}/changes` &&
       typeof item.candidateKey === "string" &&
       item.candidateKey.startsWith(prefix) &&
-      valid(item.body) &&
+      validDraft(item.body) &&
       item.body.id === item.id
     ) {
       entry(item.candidateKey).proposals.unshift(item);
@@ -830,7 +982,14 @@ export async function importDevice(text) {
         tx.abort();
         throw Error("Wrong draft account.");
       }
-      await tx.objectStore("drafts").put(v, k);
+      if (/^\/[^/]+\/candidates\//.test(k.slice(account.length + 1))) {
+        if (k !== key(`${v?.name}/${v?.id}`, account))
+          throw Error("Wrong version key.");
+        checkCandidate(v, v.name);
+        await insertCandidate(tx.objectStore("drafts"), k, v);
+      } else {
+        await tx.objectStore("drafts").put(v, k);
+      }
     }
     if (account !== actor) throw Error("Account changed.");
     await tx.done;

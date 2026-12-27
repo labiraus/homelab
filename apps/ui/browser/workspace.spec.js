@@ -51,8 +51,8 @@ async function fixture(page, options = {}) {
     sessions = options.sessions || [],
     definitions = [],
     turns = options.turns || [];
-  const conversations = [],
-    messages = [];
+  const conversations = options.shared?.conversations ?? [],
+    messages = options.shared?.messages ?? [];
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== new URL(test.info().project.use.baseURL).origin)
@@ -1576,7 +1576,12 @@ test("the Council question offers an explicit filter that excludes outgoing infl
     citedIds: ["council", "court-influence", "guild-influence"],
     records: [
       { id: "group", kind: "type", label: "Faction" },
-      { id: "council", kind: "entity", label: "Council of Ashfall", type: "group" },
+      {
+        id: "council",
+        kind: "entity",
+        label: "Council of Ashfall",
+        type: "group",
+      },
       { id: "veyr", kind: "entity", label: "House Veyr", type: "group" },
       { id: "guild", kind: "entity", label: "River Guild", type: "group" },
       {
@@ -1606,14 +1611,20 @@ test("the Council question offers an explicit filter that excludes outgoing infl
     .click();
   await expect(graph).toContainText("1 direct relationship");
   await expect(guild).toHaveCount(0);
-  await expect(graph.getByRole("button", { name: "Focus on House Veyr" })).toBeVisible();
+  await expect(
+    graph.getByRole("button", { name: "Focus on House Veyr" }),
+  ).toBeVisible();
   await expect(graph.getByLabel("Other entity type")).toHaveValue("group");
   await expect(page.locator(".wb-composer")).toBeInViewport({ ratio: 1 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
   await graph.getByRole("button", { name: "Clear filters" }).click();
   await expect(guild).toBeVisible();
   expect(calls.filter((c) => c.path.endsWith("/generate"))).toHaveLength(1);
-  expect(calls.filter((c) => c.path.endsWith("/changes") && c.body)).toHaveLength(0);
+  expect(
+    calls.filter((c) => c.path.endsWith("/changes") && c.body),
+  ).toHaveLength(0);
 });
 
 test("saved graph restores its selected entity, filters and previous focus after reload", async ({
@@ -1669,6 +1680,90 @@ test("saved graph restores its selected entity, filters and previous focus after
   expect(state.calls.filter((c) => c.path.endsWith("/generate"))).toHaveLength(
     1,
   );
+});
+
+test("a single exported draft moves between browsers without replaying a save or changing the original answer", async ({
+  page,
+  browser,
+}) => {
+  const shared = { conversations: [], messages: [] };
+  const options = {
+    world: {
+      role: "author",
+      capabilities: { conversations: true, offlineDrafts: true },
+    },
+    shared,
+  };
+  async function enable(target) {
+    await target
+      .getByRole("button", { name: "Authentication menu" })
+      .first()
+      .click();
+    await target.getByText(/App and offline writing/).click();
+    await target
+      .getByRole("button", { name: "Enable offline writing on this device" })
+      .click();
+    await expect(
+      target.getByRole("button", { name: "Sync saved work" }),
+    ).toBeVisible();
+    await target.keyboard.press("Escape");
+  }
+  const first = await fixture(page, options);
+  await enable(page);
+  await send(page, "Create a diplomat");
+  const draft = page.getByRole("article", { name: "create response" });
+  await draft.getByLabel("Name", { exact: true }).fill("Mara");
+  await draft.getByLabel("Proposal reason").fill("Negotiates a truce");
+  await draft
+    .getByRole("button", { name: "Keep version on this device" })
+    .click();
+  await draft.getByText("Device versions · 1").click();
+  const download = page.waitForEvent("download");
+  await draft.getByRole("button", { name: "Export version 1" }).click();
+  const file = await (await download).path();
+  const other = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    viewport: { width: 320, height: 844 },
+  });
+  try {
+    const phone = await other.newPage();
+    const second = await fixture(phone, options);
+    await enable(phone);
+    await phone.goto(page.url());
+    const destination = phone.getByRole("article", { name: "create response" });
+    await destination.getByText("Device versions · 0").click();
+    const name = destination.getByLabel("Name", { exact: true });
+    await name.fill("My current draft");
+    const input = destination.getByLabel("Import a version for this answer");
+    await input.setInputFiles(file);
+    await expect(destination).toContainText("Version imported.");
+    await expect(name).toHaveValue("My current draft");
+    await input.setInputFiles(file);
+    await expect(destination).toContainText("already on this device");
+    await expect(destination).toContainText("Device versions · 1");
+    expect(
+      await phone.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+    await phone.reload();
+    await destination.getByText("Device versions · 1").click();
+    await destination
+      .getByRole("button", { name: "Restore version 1" })
+      .click();
+    await expect(name).toHaveValue("Mara");
+    await expect(destination.getByLabel("Proposal reason")).toHaveValue(
+      "Negotiates a truce",
+    );
+    expect(shared.messages[0].result.operations[0].record.label).toBe("Rival");
+    expect(
+      first.calls.filter((c) => c.path.endsWith("/generate")),
+    ).toHaveLength(1);
+    expect(
+      second.calls.filter((c) => c.path.endsWith("/generate")),
+    ).toHaveLength(0);
+    expect([...first.changes, ...second.changes]).toEqual([]);
+  } finally {
+    await other.close();
+  }
 });
 
 test("device versions survive reload and a lost proposal acknowledgement without regenerating", async ({

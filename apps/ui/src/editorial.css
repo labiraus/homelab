@@ -152,6 +152,8 @@
 .wb-versions summary { cursor: pointer; padding-block: .6rem; color: var(--brand); }
 .wb-versions :is(article, div) { background: var(--surface-muted); border-radius: .5rem; margin-block: .4rem; padding: .7rem; }
 .wb-versions p { margin-block: .45rem; }
+.wb-versions input[type="file"] { display: block; max-width: 100%; min-width: 0; }
+.wb-versions article button { margin: .2rem .35rem .2rem 0; }
 .wb-impact { margin-block: .75rem; overflow-wrap: anywhere; }
 .wb-impact:has([aria-expanded="true"]), .wb-impact:has(.wb-impact-row) {
   background: var(--surface-muted);

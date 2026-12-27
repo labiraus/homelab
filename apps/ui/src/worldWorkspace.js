@@ -54,8 +54,50 @@ export function pinParams(scope, extra = {}) {
 }
 
 export function relationshipWords(text) {
-  return (text || "").toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") || "";
+  return (
+    (text || "")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu)
+      ?.join(" ") || ""
+  );
 }
+
+// Only interpret the submitted question. The API's scoped choices must still
+// resolve the verb and type to exactly one published filter apiece.
+const relationshipVerbs = ["influence", "support", "oppose", "advise", "back"];
+export function relationshipFilterHint(question) {
+  const text = relationshipWords(question).replace(/^show me /, "");
+  if (
+    !/^(which|what) /.test(text) ||
+    /\b(not|never|except|and|or)\b/.test(text)
+  )
+    return;
+  const body = text.slice(text.indexOf(" ") + 1);
+  const matches = [];
+  function match(type, focus, direction, verb) {
+    if (type && focus) matches.push({ type, focus, direction, verb });
+  }
+  for (const verb of relationshipVerbs) {
+    const past = verb.endsWith("e") ? verb + "d" : verb + "ed";
+    for (const form of [verb, verb + "s"]) {
+      const parts = body.split(` ${form} `);
+      if (parts.length === 2) match(...parts, "incoming", verb);
+    }
+    if (body.endsWith(" " + verb)) {
+      const parts = body.slice(0, -verb.length - 1).split(" does ");
+      if (parts.length === 2) match(...parts, "outgoing", verb);
+    }
+    const passive = body.split(` are ${past} by `);
+    if (passive.length === 2) match(...passive, "outgoing", verb);
+    const suffix = ` ${past} by`;
+    if (body.endsWith(suffix)) {
+      const parts = body.slice(0, -suffix.length).split(" is ");
+      if (parts.length === 2) match(...parts, "incoming", verb);
+    }
+  }
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function citationScope(citation, worldId) {
   if (typeof citation !== "string") return null;
   const parts = citation.split(":");
