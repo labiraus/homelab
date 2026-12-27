@@ -10,7 +10,7 @@ Chart discovery checks both sides of moves and maps removed files to their
 surviving parent chart. Changes under a local library also select its consumers.
 Removing a whole chart still requires a separate retirement plan.
 
-The Istio wrapper pins base and istiod together at 1.30.9 using the
+The Istio wrapper pins base and istiod together at 1.31.6 using the
 [replacement upstream repository](https://istio.io/latest/blog/2026/retirement-of-gcp/).
 Keep `helm/bootstrap/istio/values.yaml` and both child releases aligned. The
 schema exporter and mesh fixture read the same URL and version. Check the

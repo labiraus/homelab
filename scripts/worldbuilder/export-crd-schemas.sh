@@ -4,8 +4,8 @@ set -euo pipefail
 schema_dir=${1:-$(mktemp -d /tmp/worldbuilder-crds-XXXXXX)}
 mkdir -p "$schema_dir/helm-cache/repository"
 export HELM_CACHE_HOME="$schema_dir/helm-cache"
-helm template cnpg cloudnative-pg --version 0.29.1 --repo https://cloudnative-pg.github.io/charts --include-crds > "$schema_dir/cnpg.yaml"
-helm template keda keda --version 2.21.0 --repo https://kedacore.github.io/charts --include-crds > "$schema_dir/keda.yaml"
+helm template cnpg cloudnative-pg --version 0.29.2 --repo https://cloudnative-pg.github.io/charts --include-crds > "$schema_dir/cnpg.yaml"
+helm template keda keda --version 2.21.2 --repo https://kedacore.github.io/charts --include-crds > "$schema_dir/keda.yaml"
 istio_values="$(dirname "$0")/../../helm/bootstrap/istio/values.yaml"
 istio_source=$(python3 - "$istio_values" <<'PYTHON'
 import pathlib, sys, yaml

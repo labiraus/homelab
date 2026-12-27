@@ -46,8 +46,8 @@ def export(out, istio):
 
     for filename, content in schemas.items():
         (out / filename).write_bytes(content)
-    versions = {"envoyGateway": ENVOY, "envoyAI": "v1.2.0", "cnpgChart": "0.29.1",
-                "kedaChart": "2.21.0", "istioComparison": istio, "flux": FLUX,
+    versions = {"envoyGateway": ENVOY, "envoyAI": "v1.2.0", "cnpgChart": "0.29.2",
+                "kedaChart": "2.21.2", "istioComparison": istio, "flux": FLUX,
                 "prometheusStackComparison": "92.14.1"}
     hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.glob("*.yaml"))}
     (out / "sources.json").write_text(json.dumps({"versions": versions, "sha256": hashes}, indent=2) + "\n")

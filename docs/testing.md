@@ -146,7 +146,7 @@ and 4 seconds. Certificate failures and missing files fail immediately. The
 exporter writes version and checksum metadata to `sources.json` after every
 download succeeds.
 
-Envoy Gateway v1.9.3, AI Gateway v1.2.0, CNPG chart 0.29.1 and KEDA 2.21.0
+Envoy Gateway v1.9.3, AI Gateway v1.2.0, CNPG chart 0.29.2 and KEDA 2.21.2
 match repository pins. Gateway API v1.6.3 is the separate bootstrap CRD pin.
 Istio base, istiod, schema export and the mesh fixture share the pinned upstream
 in `helm/bootstrap/istio/values.yaml`. kube-prometheus-stack 92.14.1 is a
@@ -343,7 +343,7 @@ Use the public schemas produced by `test-platform.sh` and a new output directory
 
 ### What the drill proves
 
-1. Install pinned CNPG chart 0.29.1 with its selected operator against Kubernetes 1.37.0. Keep its actual admission webhooks and generated certificate path. Conflicting bootstrap methods must be rejected; a valid dry run must fail while the operator/webhook is stopped and succeed after restart.
+1. Install pinned CNPG chart 0.29.2 with its selected operator against Kubernetes 1.37.0. Keep its actual admission webhooks and generated certificate path. Conflicting bootstrap methods must be rejected; a valid dry run must fail while the operator/webhook is stopped and succeed after restart.
 2. Start SeaweedFS 4.51 from a digest-pinned image outside Kubernetes, on the private Docker fixture network. It publishes no host ports, keeps master/filer/volume listeners on container loopback, and requires scoped S3 credentials. The image version must match the Ansible target.
 3. Render the repository PostgreSQL chart with synthetic names, `standard` local-path PVCs and the owned S3 endpoint. Confirm PostgreSQL bootstrap, including `vector`. Automatic scheduling and NetworkPolicy enforcement are outside this fixture; production chart defaults remain unchanged.
 4. Apply every ordered Worldbuilder up migration and the dedicated grants. The synthetic SQL fixture populates all 22 current Worldbuilder tables and the shared auth registry, including immutable history/reviews, signed-date extremes, Unicode text, private story state, pending outboxes, uncertain inference/generation work, established-account supersession and completed shared messages. Members use the current Author role. The ordinary PostgreSQL harness also clones the freshly migrated schema and checks that this seed populates every canon table before running API tests. Missing or empty tables fail the checksum preflight.
