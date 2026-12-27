@@ -8,10 +8,9 @@ Dates below are observation dates; none establishes present production health.
 Source implementation, local fixtures, hosted publication and deployment are
 separate evidence levels. Git history retains superseded checkpoint narratives.
 
-The **26 December 2026** infrastructure review found an existing outage before
-the `dev` push. Read-only cluster observations and isolated acceptance results
-are recorded separately below. A successful build alone cannot restore a writer
-or prove that Flux delivered a working application.
+On **27 December 2026**, OAuth issuer discovery returned HTTP 503 through both
+public DNS and the private Gateway. The Kubernetes API timed out. The application
+images and charts from `main` were published, but deployment remains unverified.
 
 ## Current source
 
@@ -37,8 +36,8 @@ or prove that Flux delivered a working application.
 
 | Area | Required next evidence |
 | --- | --- |
-| Estate health and connectivity | Verify the physical state of `helheim` and `alfheim` and restore connectivity. Keep `midgard` cordoned. Confirm working node leases, app and database endpoints, Longhorn replicas and backup coverage. Verify Istio chart access, resource metrics and the separate public/private TLS observations. Follow the [stranded writer procedure](recovery.md#database-pod-stranded-on-an-unavailable-worker) before any forced relocation. |
-| Current source release | Verify the `dev` run, published digests, OCI sources, Helm revisions and ready Service endpoints independently. Confirm the live hostname selectors match intended placement after recovery. Recheck authenticated browser and MCP functionality. |
+| Estate health and connectivity | Check the [physical control plane](recovery.md#physical-control-plane-recovery) and restore API access. Verify the physical state of `helheim` and `alfheim` and restore connectivity. Keep `midgard` cordoned. Confirm working node leases, app and database endpoints, Longhorn replicas and backup coverage. Verify Istio chart access, resource metrics and the separate public/private TLS observations. Follow the [stranded writer procedure](recovery.md#database-pod-stranded-on-an-unavailable-worker) before any forced relocation. |
+| Current source release | Match the latest `main` publication digests to the OCI sources, Helm revisions and ready Service endpoints. Verify the public manifest version and OAuth routes. Confirm the live hostname selectors match intended placement after recovery. Recheck authenticated browser and MCP functionality. |
 | Identity and real-user experience | Production Google outside-domain login, registered/unregistered refusal, distinct actual Authors/Readers/Administrators, private-story isolation and governed outcomes. Single-operator or fixture acceptance is insufficient. |
 | Product journeys | Real-model Ask/Create/consequence quality, focused graph answers, complete task return/selection continuity, durable candidate versions/task links and representative large-world performance. See [experience](worldbuilder/experience.md). |
 | Devices | Real Android install/window, keyboard/dictation/TalkBack, update/offline/replay and account isolation. iOS follows later. |
@@ -50,12 +49,14 @@ or prove that Flux delivered a working application.
 
 ## Retained acceptance ledger
 
-These entries summarize prior records; linked CI runs were not re-fetched during
-this cleanup. Successful publication is claimed only where the retained record
-explicitly includes the complete applicable publication.
+Entries distinguish log review, local checks and live observations. Publication
+evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
+| 27 Dec 2026 review of [main 994c047](https://github.com/labiraus/homelab/commit/994c04768bc885e3c5929f65cfc97efec83f3424) | The [first UI run](https://github.com/labiraus/homelab/actions/runs/51990573591) failed on a GitHub 503 during Envoy CRD download. [Helm](https://github.com/labiraus/homelab/actions/runs/51990573555) and all six subsequent app runs passed. Their logs show image and chart pushes including [UI](https://github.com/labiraus/homelab/actions/runs/51992105417) and [MCP](https://github.com/labiraus/homelab/actions/runs/51992151342). Local retry tests passed and disposable Kubernetes 1.37 accepted 524 resources against 79 CRDs. |
+| 27 Dec 2026 public availability | Five [public validation](https://github.com/labiraus/homelab/actions/runs/51993096432) runs on 26 Dec recorded 50 failed attempts. OAuth issuer discovery and all four transport paths returned 503. On 27 Dec DNS matched the observed WAN. Verified TLS over DNS, the WAN override and the private Gateway yielded the same issuer 503 with `no healthy upstream`. All three served MCP `0.0.0-uat.38179885575`, older than the published `0.0.0-uat.51992151342`. |
+| 27 Dec 2026 control plane | API readiness and SSH to `yggdrasil` timed out. Flux, Helm, app logs and database forwarding could not be verified. No SQL session or authenticated MCP test. The local SSH certificate separately expired on 10 November. The previous worker and storage observations need rechecking. |
 | 26 Dec 2026 live cluster before deployment | `yggdrasil`, `jotunheim` and `niflheim` were Ready. Last lease renewals were 19 November for `helheim` and 26 November for `alfheim`. The UI, external and orchestrator Deployments were pinned to `helheim` in live managed fields, absent from effective Helm selectors. No ready endpoints for those services or processor. MCP and OAuth proxy had ready endpoints. No authenticated acceptance. |
 | 26 Dec 2026 database and storage | The single `app-db-1` Pod on `helheim` was Terminating. Its writer endpoint was neither ready nor serving. Local Service forwarding failed before SQL connection. Longhorn reported the database volume attaching, the engine stopped on `helheim` and one running replica on `jotunheim`. CNPG reported last successful backup 19 November and scheduled attempts failed through 26 December. Require confirmed fencing before forced recovery, then verify WAL and a fresh backup with an isolated restore. |
 | 26 Dec 2026 delivery | Flux reported successful historical releases for UI 62, external 82 and orchestrator 85. The Istio repository returned 403 and the Prometheus stack was upgrading. The same retired Istio URL blocked branch CI. After the source repair, local Kubernetes 1.37 accepted 524 resources against 79 CRDs. Synthetic CI registry input allowed offline chart rendering and the missing-credential refusal remained effective. The refreshed UI lock passed the high-severity audit threshold with four moderate findings remaining. |

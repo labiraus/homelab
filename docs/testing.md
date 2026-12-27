@@ -72,14 +72,35 @@ The graph/chronology browser scenario includes mouse/keyboard SVG navigation, ex
 ### Custom-resource schemas
 
 ```bash
-python3 -m venv /tmp/worldbuilder-checks
-/tmp/worldbuilder-checks/bin/pip install -r scripts/worldbuilder/requirements.txt
-python3 scripts/worldbuilder/check-manifests.py
-bash scripts/worldbuilder/export-crd-schemas.sh /tmp/worldbuilder-schema-check
-/tmp/worldbuilder-checks/bin/python scripts/worldbuilder/validate-custom-resources.py /tmp/worldbuilder-schema-check /tmp/worldbuilder-manifests-REPLACE_WITH_PRINTED_DIRECTORY
+set -euo pipefail
+artifacts=$(mktemp -d)
+python3 -m venv "$artifacts/venv"
+"$artifacts/venv/bin/pip" install -r scripts/worldbuilder/requirements.txt
+export PATH="$artifacts/venv/bin:$PATH" KUBECONFIG=/dev/null
+for chart in apps/external apps/orchestrator apps/processor apps/mcp infra/oauth2-proxy; do
+  helm dependency build "helm/$chart"
+done
+python3 scripts/worldbuilder/test-custom-resources.py
+python3 scripts/worldbuilder/check-manifests.py --output "$artifacts/renders"
+bash scripts/worldbuilder/export-crd-schemas.sh "$artifacts/schemas"
+python3 scripts/worldbuilder/validate-custom-resources.py "$artifacts/schemas" "$artifacts/renders"
 ```
 
-The exporter uses Helm rendering/pulls and public HTTP downloads. It writes version/checksum metadata beside the schemas. Envoy Gateway v1.9.3 and AI Gateway v1.2.0 match repository pins; Gateway API v1.6.3 is the separate bootstrap CRD pin; CNPG chart 0.29.1 and KEDA 2.21.0 match repository pins. Istio base, istiod, schema export and the mesh fixture share the pinned upstream in `helm/bootstrap/istio/values.yaml`. kube-prometheus-stack 92.14.1 is an explicit comparison snapshot because its default upstream chart selector is unconstrained. Flux comes from the pinned official 2.10.0 install manifest, including its optional controller CRDs. Verify installed versions/CRDs read-only on LAN and rerun against those exact schemas before activation.
+Use a fresh output directory for each export. The exporter renders Helm charts
+and downloads pinned public Flux and Envoy YAML. Each direct download gets up
+to four attempts for transient HTTP and transport errors, with delays of 1, 2
+and 4 seconds. Certificate failures and missing files fail immediately. The
+exporter writes version and checksum metadata to `sources.json` after every
+download succeeds.
+
+Envoy Gateway v1.9.3, AI Gateway v1.2.0, CNPG chart 0.29.1 and KEDA 2.21.0
+match repository pins. Gateway API v1.6.3 is the separate bootstrap CRD pin.
+Istio base, istiod, schema export and the mesh fixture share the pinned upstream
+in `helm/bootstrap/istio/values.yaml`. kube-prometheus-stack 92.14.1 is a
+comparison snapshot because its default upstream chart selector is unconstrained.
+Flux comes from the official 2.10.0 install manifest, including its optional
+controller CRDs. Verify installed versions and CRDs read-only on LAN and rerun
+against those exact schemas before activation.
 
 Every custom resource in base/overlay and feature-activation renders must have a schema; missing schemas fail. This lightweight structural check handles types/required fields/enums/bounds, including Kubernetes IntOrString/nullable conversion. The complete API-server gate below additionally executes built-in validation, CRD validation/CEL and strict unknown-field checks. Neither establishes installed admission behavior.
 

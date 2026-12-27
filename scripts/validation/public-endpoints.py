@@ -28,6 +28,9 @@ def inspect_response(path, status, headers, body):
     result = {"path": path, "status": status, "ok": False}
     content_type = headers.get("Content-Type", "").split(";")[0].strip()
     result["content_type"] = content_type
+    if status == 503 and body.strip() == b"no healthy upstream":
+        result["error"] = "no_healthy_upstream"
+        return result
     if path == "/api/auth/status" or path in TRANSPORT_PATHS:
         if status in (302, 303, 307):
             location = urllib.parse.urlsplit(headers.get("Location", ""))
@@ -188,6 +191,25 @@ def require_version(report, expected):
     return report
 
 
+def failure_summary(report):
+    """Group repeated failures without reflecting response text or redirect URLs."""
+    if "error" in report:
+        return report["error"]
+    groups = {}
+    for check in report["checks"]:
+        if check["ok"]:
+            continue
+        reason = check["error"]
+        if "status" in check:
+            reason = f"HTTP {check['status']} ({reason})"
+        groups.setdefault(reason, set()).add(check["path"])
+    details = [f"{reason} on {', '.join(sorted(paths))}" for reason, paths in groups.items()]
+    if any(c["path"] == "/.well-known/oauth-authorization-server" and c.get("status") == 503
+           for c in report["checks"]):
+        details.append("Check ready endpoints for homelab-external and the Gateway's mcp-oauth provider")
+    return ". ".join(details)
+
+
 def connection_diagnostics():
     """Public certificate and HTTP-01 routing evidence; never an application pass."""
     host = urllib.parse.urlsplit(BASE).hostname
@@ -254,8 +276,8 @@ def main():
         if attempt + 1 < args.attempts:
             time.sleep(args.interval)
     ok = reports[-1]["ok"]
-    message = ("Public TLS, discovery and anonymous auth checks passed. " if ok else "Public endpoint checks failed: " +
-               reports[-1].get("error", ", ".join(c.get("error", "") for c in reports[-1]["checks"] if not c["ok"])) + ". ")
+    message = ("Public TLS, discovery and anonymous auth checks passed. " if ok else
+               f"Public endpoint checks failed. {failure_summary(reports[-1])}. ")
     message += "Flux reconciliation and authenticated functionality are unverified."
     print(message)
     if os.environ.get("GITHUB_ACTIONS") == "true" and not ok:

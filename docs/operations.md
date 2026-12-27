@@ -104,6 +104,16 @@ publication and records bounded attempts. Success is under `attempts[].ok`, not 
 top-level `ok`; cluster reconciliation and authenticated functionality remain
 unverified fields requiring separate evidence.
 
+Several publication workflows can independently test the same public routes.
+Compare the upstream run IDs and the per-path status codes before retrying builds.
+The summary groups duplicate failures. The JSON keeps each attempt and identity
+probe separate. If MCP discovery succeeds while OAuth issuer discovery and the
+transports return 503, check the `homelab-external` Service and ready EndpointSlices
+in `homelab`. The issuer route uses that backend directly. The Gateway also
+calls it through the `mcp-oauth` provider and denies access on upstream errors.
+Keep that policy in place during recovery. Verify the published MCP version
+against the observed manifest independently.
+
 For recurring failure, compare ordinary public DNS with the currently observed WAN
 address and the private Gateway before changing application or TLS configuration.
 A diagnostic address override must preserve hostname/SNI and certificate verification.

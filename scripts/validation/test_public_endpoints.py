@@ -27,6 +27,30 @@ class PublicEndpointTests(unittest.TestCase):
         for status in (200, 302, 403, 503):
             self.assertFalse(self.inspect("/.well-known/mcp.json", "block page", status, {"Content-Type": "text/html"})["ok"])
 
+    def test_unavailable_issuer_and_transports_are_reported_once_per_path(self):
+        path = "/.well-known/oauth-authorization-server"
+        issuer = smoke.inspect_response(path, 503, {}, b"no healthy upstream\n")
+        self.assertFalse(issuer["ok"])
+        self.assertEqual(issuer["error"], "no_healthy_upstream")
+        checks = [issuer, self.inspect("/api/auth/status", {}, 401)]
+        for route in smoke.TRANSPORT_PATHS:
+            checks.extend([self.inspect(route, {}, 503)] * 2)
+        summary = smoke.failure_summary({"checks": checks})
+        self.assertIn("HTTP 503 (no_healthy_upstream) on " + path, summary)
+        self.assertIn("homelab-external", summary)
+        self.assertEqual(summary.count("unexpected_anonymous_auth_response"), 1)
+        self.assertEqual(summary.count("/sse"), 1)
+        self.assertNotIn("/api/auth/status", summary)
+
+    def test_failure_summary_keeps_transport_errors_and_never_echoes_bodies(self):
+        self.assertEqual(smoke.failure_summary({"error": "connection_timeout", "checks": []}),
+                         "connection_timeout")
+        response = smoke.inspect_response("/.well-known/mcp.json", 503, {}, b"no healthy upstream: private")
+        summary = smoke.failure_summary({"checks": [response]})
+        self.assertIn("HTTP 503 (discovery_requires_200_json)", summary)
+        self.assertNotIn("private", summary)
+        self.assertNotIn("homelab-external", summary)
+
     def test_oauth_resource_is_bound_to_our_host(self):
         data = {"resource": smoke.BASE + "/mcp", "authorization_servers": [smoke.BASE], "scopes_supported": ["mcp"]}
         self.assertTrue(self.inspect("/.well-known/oauth-protected-resource", data)["ok"])
