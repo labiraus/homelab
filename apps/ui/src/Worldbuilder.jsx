@@ -480,7 +480,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
   const reviewQueue = useRef(null);
   const heading = useRef(null);
   const inspectorReturn = useRef(null);
-  const graphReturn = useRef(null);
+  const workspaceReturn = useRef(null);
   const layout = useRef(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -540,15 +540,16 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
     return () => window.removeEventListener("hashchange", sync);
   }, [worldId]);
   useEffect(() => {
-    if (section === "workspace" && graphReturn.current) {
-      const { trigger } = graphReturn.current;
-      graphReturn.current = null;
+    if (section === "workspace" && workspaceReturn.current) {
+      const { trigger } = workspaceReturn.current;
+      workspaceReturn.current = null;
       if (trigger?.isConnected && !trigger.closest("[hidden]")) {
         trigger.focus();
         return;
       }
     }
-    if (section !== "explore") graphReturn.current = null;
+    if (section !== workspaceReturn.current?.destination)
+      workspaceReturn.current = null;
     if (section === "workspace" && prompt)
       layout.current?.querySelector(".wb-composer textarea")?.focus();
     else heading.current?.focus({ preventScroll: true });
@@ -1106,7 +1107,7 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                   className="wb-return"
                   onClick={() =>
                     navigate("workspace", {
-                      conversation: graphReturn.current?.conversation,
+                      conversation: workspaceReturn.current?.conversation,
                     })
                   }
                   aria-label="Back to conversation"
@@ -1233,7 +1234,8 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                   }}
                   onExplore={(source, conversation) => {
                     if (!source) return navigate("explore");
-                    graphReturn.current = {
+                    workspaceReturn.current = {
+                      destination: "explore",
                       trigger: document.activeElement,
                       conversation,
                     };
@@ -1265,20 +1267,34 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                     setSceneOpen(false);
                     navigate("stories");
                   }}
-                  onPropose={async (result, candidateReason, requestId) => {
-                    const saved = await api(`${path}/changes`, {
-                      id: requestId,
-                      baseRevision: result.baseRevision,
-                      reason: candidateReason,
-                      operations: result.operations,
-                    });
+                  onPropose={async (
+                    result,
+                    candidateReason,
+                    requestId,
+                    candidateKey,
+                  ) => {
+                    const saved = await api(
+                      `${path}/changes`,
+                      {
+                        id: requestId,
+                        baseRevision: result.baseRevision,
+                        reason: candidateReason,
+                        operations: result.operations,
+                      },
+                      { candidateKey },
+                    );
                     // A failed list refresh must not turn an acknowledged save into an uncertain write.
                     void reload().catch((e) => setError(e.message));
                     return saved;
                   }}
-                  onReviewProposal={(id) =>
-                    navigate("drafts", { proposal: id })
-                  }
+                  onReviewProposal={(id, conversation) => {
+                    workspaceReturn.current = {
+                      destination: "drafts",
+                      trigger: document.activeElement,
+                      conversation,
+                    };
+                    navigate("drafts", { proposal: id, conversation });
+                  }}
                   onReviewStory={() => {
                     setReconcileTarget({ kind: "sessions", id: session.id });
                     navigate("drafts");

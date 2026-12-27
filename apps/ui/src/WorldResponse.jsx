@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { candidateKey } from "./worldOffline.js";
+import WorldCandidateVersions from "./WorldCandidateVersions.jsx";
 import WorldChangePreview from "./WorldChangePreview.jsx";
 import WorldRelationships from "./WorldRelationships.jsx";
 import WorldDraftArtifact from "./WorldDraftArtifact.jsx";
@@ -311,6 +313,8 @@ export default function WorldResponse({
   path,
   canEdit,
   changePreview,
+  conversationId,
+  library,
   archived,
   session,
   onInspect,
@@ -352,6 +356,29 @@ export default function WorldResponse({
     }
   }
   const proposal = result.workflow === "canon_proposal";
+  const name =
+    proposal && conversationId && message.id && library
+      ? candidateKey(path, conversationId, message.id, message.scope)
+      : undefined;
+  const history = name && library.entries?.get(name);
+  const [separate, setSeparate] = useState(false);
+  const linked = history?.proposals.some((item) =>
+    ["synced", "queued", "sign-in"].includes(item.status),
+  );
+  const synced = history?.proposals.find(
+    (item) => item.id === receipt?.id && item.status === "synced",
+  );
+  const localReceipt = receipt?.local && !synced;
+  const needsChoice = linked && !separate && !saved;
+  function restoreCandidate(version) {
+    setOperations(structuredClone(version.operations));
+    setReason(version.reason);
+    setReceipt(null);
+    setSaved("");
+    setError("");
+    retry.current = null;
+    setSeparate(true);
+  }
   const story = result.workflow === "story_turn";
   const narrative = result.workflow === "narrative_generate";
   const staleSession =
@@ -463,14 +490,32 @@ export default function WorldResponse({
           scope={{ ...message.scope, revision: result.baseRevision }}
           onInspect={onInspect}
           savedId={receipt?.id}
-          local={receipt?.local}
+          local={localReceipt}
         />
       )}
+      {name &&
+        canEdit &&
+        (library.error ? (
+          <p role="alert">Device versions unavailable. {library.error}</p>
+        ) : library.loading ? (
+          <p role="status">Checking device versions…</p>
+        ) : (
+          <WorldCandidateVersions
+            name={name}
+            {...history}
+            saved={saved}
+            operations={operations}
+            reason={reason}
+            disabled={busy || editing || archived}
+            onReview={onReviewProposal}
+            onRestore={restoreCandidate}
+          />
+        ))}
       {error && <p role="alert">{error}</p>}
       {saved && (
         <p role="status">
           {saved === "proposal"
-            ? receipt?.local
+            ? localReceipt
               ? "Saved on this device · check device sync status. Canon is unchanged."
               : "Draft saved. Open Drafts & Proposals to submit for human review."
             : receipt?.local
@@ -499,16 +544,27 @@ export default function WorldResponse({
                   maxLength={2000}
                 />
               </label>
-              <button
-                disabled={editing || !operations.length || !reason.trim()}
-                onClick={() =>
-                  act("proposal", (id) =>
-                    onPropose({ ...result, operations }, reason, id),
-                  )
-                }
-              >
-                Save AI candidate as draft
-              </button>
+              {needsChoice ? (
+                <button disabled={editing} onClick={() => setSeparate(true)}>
+                  Prepare a separate proposal
+                </button>
+              ) : (
+                <button
+                  disabled={
+                    editing ||
+                    !operations.length ||
+                    !reason.trim() ||
+                    (name && library.loading)
+                  }
+                  onClick={() =>
+                    act("proposal", (id) =>
+                      onPropose({ ...result, operations }, reason, id, name),
+                    )
+                  }
+                >
+                  Save AI candidate as draft
+                </button>
+              )}
               <button
                 disabled={editing || !operations.length}
                 onClick={() =>

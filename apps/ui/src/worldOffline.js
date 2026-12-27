@@ -36,8 +36,8 @@ export const onDeviceChange = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
 };
-function changed() {
-  for (const fn of listeners) fn();
+function changed(topic) {
+  for (const fn of listeners) fn(topic);
 }
 channel?.addEventListener("message", (e) => {
   if (
@@ -141,7 +141,8 @@ export async function saveLocalDraft(name, value) {
   const d = await db();
   if (account !== actor) throw Error("Account changed.");
   await d.put("drafts", value, key(name, account));
-  changed();
+  if (account !== actor) throw Error("Account changed.");
+  changed("writing");
 }
 export async function loadLocalDraft(name) {
   if (!offlineEnabled()) return null;
@@ -150,6 +151,71 @@ export async function loadLocalDraft(name) {
   if (account !== actor) throw Error("Account changed.");
   return value;
 }
+// Each explicit version has its own key so concurrent tabs cannot overwrite
+// one another. Only the account-bound device export carries these drafts.
+export function candidateKey(path, threadId, resultId, scope) {
+  return `${path}/candidates/${JSON.stringify([threadId, resultId, scope.revision, scope.timeline, String(scope.at ?? "")])}`;
+}
+
+export async function keepCandidate(name, operations, reason) {
+  const id = crypto.randomUUID();
+  const version = { name, id, operations, reason, createdAt: Date.now() };
+  await saveLocalDraft(`${name}/${id}`, version);
+  changed();
+  channel?.postMessage({ changed: true });
+}
+
+export async function candidateLibrary(path) {
+  const account = actor;
+  if (!offlineEnabled()) return new Map();
+  const prefix = `${path}/candidates/`;
+  const start = key(prefix, account);
+  const d = await db();
+  const versions = await d.getAll(
+    "drafts",
+    IDBKeyRange.bound(start, start + "\uffff"),
+  );
+  const library = new Map();
+  const entry = (name) => {
+    if (!library.has(name)) library.set(name, { versions: [], proposals: [] });
+    return library.get(name);
+  };
+  const valid = (v) =>
+    typeof v?.reason === "string" &&
+    Array.isArray(v.operations) &&
+    v.operations.length > 0 &&
+    v.operations.length <= 100 &&
+    v.operations.every(
+      (op) =>
+        typeof op?.id === "string" &&
+        (op.action === "delete" ||
+          (op.action === "put" &&
+            op.record?.id === op.id &&
+            typeof op.record.kind === "string" &&
+            (op.record.label === undefined ||
+              typeof op.record.label === "string"))),
+    );
+  for (const version of versions
+    .filter(valid)
+    .sort((a, b) => b.createdAt - a.createdAt)) {
+    if (typeof version.name === "string" && version.name.startsWith(prefix))
+      entry(version.name).versions.push(version);
+  }
+  for (const item of await deviceQueue()) {
+    if (
+      item.path === `${path}/changes` &&
+      typeof item.candidateKey === "string" &&
+      item.candidateKey.startsWith(prefix) &&
+      valid(item.body) &&
+      item.body.id === item.id
+    ) {
+      entry(item.candidateKey).proposals.unshift(item);
+    }
+  }
+  if (account !== actor || !offlineEnabled()) throw Error("Account changed.");
+  return library;
+}
+
 export async function deviceQueue() {
   if (!offlineEnabled()) return [];
   const account = actor;
@@ -299,7 +365,7 @@ async function offlineRead(path) {
     "This view has not been downloaded. Reconnect to load its exact scope.",
   );
 }
-async function enqueue(path, body) {
+async function enqueue(path, body, candidateKey) {
   if (!validQueuePath(path))
     throw Error(
       "This action requires a connection. Your writing can be saved locally.",
@@ -396,6 +462,7 @@ async function enqueue(path, body) {
         id,
         path,
         body: structuredClone(body),
+        ...(candidateKey && path.endsWith("/changes") ? { candidateKey } : {}),
         receipt,
         account,
         status: "queued",
@@ -419,7 +486,7 @@ async function enqueue(path, body) {
 export async function worldRequest(path, body, options, online) {
   const account = actor;
   if (body !== undefined && offlineEnabled() && validQueuePath(path)) {
-    const receipt = await enqueue(path, body);
+    const receipt = await enqueue(path, body, options?.candidateKey);
     // Persist before any delivery. Foreground replay owns authentication, ordering
     // and exact retries even when the first save happens while connected.
     try {
@@ -668,6 +735,7 @@ export async function syncDevice(online) {
       await release.store.delete(account);
     await release.done;
     changed();
+    channel?.postMessage({ changed: true });
   }
 }
 export async function exportDevice() {

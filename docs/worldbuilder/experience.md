@@ -202,14 +202,24 @@ out-of-scope edits, stale revisions and validation failures. For an inline save
 with a complete open preview, it compares the server’s saved diff to the preview.
 The proposal review remains available if reading the comparison fails.
 
-Unsaved candidate edits and comparisons remain memory-only across mounted thread/
-section navigation and polling. Refresh/world exit can lose them. Explicit device
-saves use the separate durable queue; receipts distinguish queued from server-saved.
-No durable candidate-version or task-to-proposal-link endpoint is implied.
+With offline writing enabled, **Keep version on this device** stores operations
+and the proposal reason for a saved conversation result. The local key includes
+account, world, conversation, answer, revision, timeline and time. Restoring a
+version explicitly replaces the working fields. It never invokes AI or submits
+a proposal. Unkept edits can still be lost on refresh or world exit.
+
+An explicit inline proposal save associates the device queue receipt with the
+same answer. After reload, users can inspect pending delivery or open a synced
+proposal and return to the original conversation. A fresh proposal requires
+a separate action. Dismissing a receipt removes its device link. Versions and
+receipts follow account-bound export, import, sign-out and device clearing.
+These links are local to this browser. Other members see ordinary saved
+conversation results and authorized proposals. Private play and temporary
+conversations have no shared candidate history.
 
 Still-required experience work includes filtering relationships by the requested
 predicate or entity type, evaluating narrative consequences with real models,
-restoring selections across reloads, durable candidate history and task links.
+restoring selections across reloads and cross-device version history and links.
 Broader semantic consequence/uncertainty quality requires a real model. The six
 journeys below are acceptance requirements, not blanket claims of completion.
 

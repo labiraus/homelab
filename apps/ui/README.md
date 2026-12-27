@@ -61,7 +61,7 @@ compiled assets with `browser/image-smoke.py` inside the image with networking o
 | Structured records, governance and reconciliation | `src/WorldRecordEditor.jsx`, `src/WorldAdministration.jsx`, `src/WorldHistory.jsx` |
 | Focused relationships, overview, chronology and branch origin | `src/WorldRelationships.jsx`, `src/WorldViews.jsx`, `src/WorldTimelineBranch.jsx` |
 | Private setup and scenes | `src/WorldStorySetup.jsx`, `src/WorldStoryScene.jsx` |
-| Device writing and immutable queue | `src/worldOffline.js`, `src/useLocalWriting.js` |
+| Device writing, candidate history and immutable queue | `src/worldOffline.js`, `src/WorldCandidateVersions.jsx`, `src/useLocalWriting.js` |
 | Shared styles | `src/styles.css`, `src/editorial.css` |
 
 World links use `#/worlds/{world}/{workspace|explore|drafts|stories|settings}`.
@@ -78,8 +78,10 @@ relationships** opens a paged view of published edges. **Open in Explore** carri
 the selected record and the saved conversation ID when available. The selection
 and page history last while the answer is mounted. Unsent shared messages
 survive polling while mounted. An unchanged retry sends the same ID and body.
-Unsaved candidate edits survive mounted section/thread navigation and polling.
-Reloading or leaving the world or account can lose them. Save receipts distinguish
+With offline writing enabled, keep individual versions of a saved thread’s
+candidate on the device. Synced proposal receipts link back to the same result.
+Unsaved edits survive mounted section/thread navigation and polling. Reloading
+or leaving the world or account can lose them. Save receipts distinguish
 device queueing from server persistence. Never repin or replay inference implicitly.
 
 The account menu retains online document tools: inventory, scan, search/context,

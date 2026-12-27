@@ -7,6 +7,9 @@ import {
   downloadWorld,
   clearDevice,
   worldRequest,
+  candidateKey,
+  candidateLibrary,
+  keepCandidate,
   cacheRead,
   deviceQueue,
   lockDevice,
@@ -42,6 +45,63 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("Durable account-separated authoring", () => {
+  it("keeps independent candidate versions and proposal links under the original account and pin", async () => {
+    const key = candidateKey("/w", "thread", "reply", {
+      revision: 4,
+      timeline: "main",
+      at: 0,
+    });
+    const request = body();
+    await Promise.all(
+      ["First", "Second"].map((reason) =>
+        keepCandidate(key, request.operations, reason),
+      ),
+    );
+    await worldRequest("/w/changes", request, { candidateKey: key }, offline);
+    const book = await candidateLibrary("/w");
+    expect(
+      book
+        .get(key)
+        .versions.map((v) => v.reason)
+        .sort(),
+    ).toEqual(["First", "Second"]);
+    expect(book.get(key).proposals[0]).toMatchObject({
+      id: request.id,
+      status: "queued",
+      body: request,
+    });
+    expect(
+      book.has(
+        candidateKey("/w", "thread", "reply", {
+          revision: 4,
+          timeline: "main",
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      book.has(
+        candidateKey("/w", "thread", "reply", {
+          revision: 5,
+          timeline: "main",
+          at: 0,
+        }),
+      ),
+    ).toBe(false);
+    expect((await candidateLibrary("/other")).size).toBe(0);
+    const exported = await exportDevice();
+    await clearDevice();
+    await bindDeviceAccount("author@example.test");
+    await enableOffline();
+    await importDevice(exported);
+    expect((await candidateLibrary("/w")).get(key).versions).toHaveLength(2);
+    await bindDeviceAccount("other@example.test");
+    await enableOffline();
+    expect((await candidateLibrary("/w")).size).toBe(0);
+    lockDevice();
+    await expect(
+      keepCandidate(key, request.operations, "Blocked"),
+    ).rejects.toThrow(/not enabled/);
+  });
   it("derives a focused page only from the downloaded revision and exact tick", async () => {
     const edge = {
       kind: "relationship",

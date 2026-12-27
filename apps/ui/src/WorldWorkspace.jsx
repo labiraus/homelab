@@ -6,6 +6,7 @@ import WorldGenerations from "./WorldGenerations.jsx";
 import useLocalWriting from "./useLocalWriting.js";
 import { parseWorldJSON } from "./worldTicks.js";
 import WorldViews from "./WorldViews.jsx";
+import { useCandidateLibrary } from "./WorldCandidateVersions.jsx";
 import WorldRelationships from "./WorldRelationships.jsx";
 import {
   conversationQuestion,
@@ -122,6 +123,7 @@ export default function WorldWorkspace({
   }
   const thread = threads.find((t) => t.id === selected) || threads[0];
   const shared = !!canon.world.capabilities?.conversations;
+  const library = useCandidateLibrary(path, email);
   const writing = useMemo(() => ({ question, intent }), [question, intent]);
   const { localSaved, localError } = useLocalWriting(
     `${path}/composer`,
@@ -791,6 +793,12 @@ export default function WorldWorkspace({
                   path={path}
                   canEdit={canEdit}
                   changePreview={canon.world.capabilities?.changePreview}
+                  conversationId={
+                    conversation.saved && !conversation.private
+                      ? conversation.id
+                      : undefined
+                  }
+                  library={library}
                   archived={canon.world.archived}
                   session={session}
                   onInspect={onInspect}
@@ -802,7 +810,14 @@ export default function WorldWorkspace({
                   }
                   onEdit={onEdit}
                   onPropose={onPropose}
-                  onReviewProposal={onReviewProposal}
+                  onReviewProposal={
+                    onReviewProposal &&
+                    ((id) =>
+                      onReviewProposal(
+                        id,
+                        conversation.saved ? conversation.id : undefined,
+                      ))
+                  }
                   onRefine={(value) => {
                     setRefinement({ ...value, threadId: conversation.id });
                     setThreads((rows) =>

@@ -148,6 +148,10 @@
 .wb-source-preview h4 { margin-block: .5rem; }
 .wb-source-preview .wb-prose { max-height: 8rem; overflow-y: auto; }
 .worldbuilder .wb-source-preview button + button { margin-inline-start: .6rem; }
+.wb-versions { margin-block: .75rem; overflow-wrap: anywhere; }
+.wb-versions summary { cursor: pointer; padding-block: .6rem; color: var(--brand); }
+.wb-versions :is(article, div) { background: var(--surface-muted); border-radius: .5rem; margin-block: .4rem; padding: .7rem; }
+.wb-versions p { margin-block: .45rem; }
 .wb-impact { margin-block: .75rem; overflow-wrap: anywhere; }
 .wb-impact:has([aria-expanded="true"]), .wb-impact:has(.wb-impact-row) {
   background: var(--surface-muted);

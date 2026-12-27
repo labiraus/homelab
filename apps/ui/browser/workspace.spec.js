@@ -73,7 +73,8 @@ async function fixture(page, options = {}) {
         data = { ...world, ...body, revision: 0, role: "owner" };
         worlds.push(data);
       } else data = worlds;
-    } else if (url.pathname.endsWith("/generations"))
+    } else if (url.pathname === "/api/worlds/fixture-world") data = world;
+    else if (url.pathname.endsWith("/generations"))
       data = { enabled: false, items: [] };
     else if (
       url.pathname.endsWith("/canon") ||
@@ -244,12 +245,15 @@ async function fixture(page, options = {}) {
         };
     } else if (url.pathname.endsWith("/changes")) {
       if (body) {
-        changes.push({
-          ...body,
-          author: "editor@example.test",
-          status: "draft",
-        });
-        data = changes.at(-1);
+        data = changes.find((change) => change.id === body.id);
+        if (!data) {
+          data = { ...body, author: "editor@example.test", status: "draft" };
+          changes.push(data);
+          if (options.loseFirstChange) {
+            options.loseFirstChange = false;
+            return route.abort("failed");
+          }
+        }
       } else data = changes;
     } else if (url.pathname.endsWith("/submit")) {
       const c = changes.find((c) => c.id === url.pathname.split("/").at(-2));
@@ -471,10 +475,14 @@ for (const width of [320, 390, 768, 1024, 1440])
       await expect(preview).toContainText(
         "The saved proposal matches the preview.",
       );
-      await answer
-        .getByRole("button", { name: "Continue to proposal review" })
-        .click();
+      const origin = page.url();
+      const review = answer.getByRole("button", {
+        name: "Continue to proposal review",
+      });
+      await review.click();
       await page.getByRole("button", { name: "Back to conversation" }).click();
+      await expect(page).toHaveURL(origin);
+      await expect(review).toBeFocused();
       await expect(answer).toContainText("Returned alive at dawn.");
       expect(state.changes).toHaveLength(1);
       expect(
@@ -1513,6 +1521,90 @@ test("saving a generated turn preserves unsent narration and staged world work",
   await expect(
     page.getByLabel("Reason for change", { exact: true }),
   ).toHaveValue("New notes");
+});
+
+test("device versions survive reload and a lost proposal acknowledgement without regenerating", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await fixture(page, {
+    world: {
+      role: "author",
+      capabilities: { conversations: true, offlineDrafts: true },
+    },
+    loseFirstChange: true,
+  });
+  const menu = page
+    .getByRole("button", { name: "Authentication menu" })
+    .first();
+  await menu.click();
+  await page.getByText(/App and offline writing/).click();
+  await page
+    .getByRole("button", { name: "Enable offline writing on this device" })
+    .click();
+  const sync = page.getByRole("button", {
+    name: "Sync saved work",
+    exact: true,
+  });
+  await expect(sync).toBeVisible();
+  await page.keyboard.press("Escape");
+  await send(page, "Create a diplomat");
+  const draft = page.getByRole("article", { name: "create response" });
+  const name = draft.getByRole("textbox", { name: "Name", exact: true });
+  const keep = draft.getByRole("button", {
+    name: "Keep version on this device",
+  });
+  await name.fill("Mara of Ashfall");
+  await draft.getByLabel("Proposal reason").fill("Original diplomat");
+  await keep.click();
+  await expect(draft).toContainText("Device versions · 1");
+  await name.fill("Second name");
+  await keep.click();
+  await expect(draft).toContainText("Device versions · 2");
+  expect(state.changes).toHaveLength(0);
+  await page.reload();
+  await draft.getByText("Device versions · 2").click();
+  await draft.getByRole("button", { name: "Restore version 1" }).click();
+  await expect(name).toHaveValue("Mara of Ashfall");
+  await expect(draft.getByLabel("Proposal reason")).toHaveValue(
+    "Original diplomat",
+  );
+  await draft
+    .getByRole("button", { name: "Save AI candidate as draft" })
+    .click();
+  await expect(draft).toContainText("Saved on this device");
+  await expect(draft).toContainText("Waiting to sync");
+  await page.reload();
+  await expect(draft).toContainText(
+    /Proposal · Original diplomat · (Waiting to sync|Synced)/,
+  );
+  await expect(
+    draft.getByRole("button", { name: "Save AI candidate as draft" }),
+  ).toHaveCount(0);
+  await menu.click();
+  if (!(await sync.isVisible()))
+    await page.getByText(/App and offline writing/).click();
+  await sync.click();
+  await expect(
+    page.locator(".wb-device").getByText("Synced", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await draft.getByRole("button", { name: "Open linked proposal" }).click();
+  await expect(page).toHaveURL(
+    new RegExp("drafts\\?proposal=" + state.changes[0].id),
+  );
+  const saves = state.calls.filter(
+    (c) => c.body && c.path.endsWith("/changes"),
+  );
+  expect(saves).toHaveLength(2);
+  expect(saves[1].body).toEqual(saves[0].body);
+  expect(saves[0].body).not.toHaveProperty("candidateKey");
+  expect(state.changes).toHaveLength(1);
+  expect(state.changes[0].operations[0].record.label).toBe("Mara of Ashfall");
+  expect(state.calls.filter((c) => c.path.endsWith("/generate"))).toHaveLength(
+    1,
+  );
 });
 
 test("an offline turn gets a local receipt without claiming server confirmation", async ({
