@@ -29,6 +29,10 @@ with two concurrent 64 MiB multipart uploads. Do not resume that workload unchan
 resolve host power/memory health and validate a smaller bounded transfer first.
 An active `seaweedfs.service` does not establish private S3 reachability: inspect
 `seaweedfs-s3-proxy.socket` separately and require authenticated S3 operations.
+On a cold boot the socket can start before DHCP assigns the wired address.
+Keep [FreeBind](https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html#FreeBind=)
+enabled on that socket and retain the exact private `ListenStream` address.
+Check that loopback S3 is ready before testing the proxy.
 
 The official [release](https://github.com/seaweedfs/seaweedfs/releases/tag/4.51), [server flags](https://github.com/seaweedfs/seaweedfs/blob/4.51/weed/command/server.go) and [S3 configuration](https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API) describe the upstream interfaces. Actual compatibility is a validation gate, not an assumption from the S3 label. The disposable smoke test waits for both authenticated S3 listing and master-reported free volume capacity before writes; listing alone can precede volume registration. Cold allocation after startup/restart has a bounded 60-second response timeout (120 seconds for multipart acceptance); the test does not retry uncertain writes.
 
