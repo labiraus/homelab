@@ -10,9 +10,10 @@ journeys with separate accounts.
 API, processor and MCP are serving. Pomerium now handles Google login and
 native MCP OAuth with PostgreSQL storage. Google sign-in succeeded. Each
 native client needs [fresh registration and consent](authentication.md#rollout-and-rollback).
-The app recovered on three workers after Proxmox node 3 went offline during
-maintenance. GPU chat is unavailable. [Next steps](#restore-service-and-verify-the-release)
-include recovering node 3, an isolated restore and a real MCP client session.
+All four Proxmox hosts and all four VM workers returned after maintenance.
+All eight app services have ready endpoints. A local Qwen chat request passed
+through the gateway. [Next steps](#restore-service-and-verify-the-release)
+include an isolated restore, a real MCP client session and platform upgrades.
 
 **Proposed release milestone** — Restore a fresh backup in isolation, then demonstrate
 that two people can propose, review and publish a change in Worldbuilder and read
@@ -69,13 +70,11 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
 
 ### Restore service and verify the release
 
-1. **Recover Proxmox node 3.** Check the Dell G7's power, console and wired
-   link. Verify the running kernel, four votes and VM 3103 before following the
-   [worker recovery checks](recovery.md#rolling-proxmox-restarts). Check GPU
-   passthrough, the guest driver, the reduced-power host profile and a Qwen
-   request through the gateway. Monitor [node 2's watchdog](../runbooks/troubleshooting.md#network-instability)
-   and memory on the remaining workers. Leave `midgard` cordoned and outside
-   maintenance. Investigate the earlier [control-plane outage](recovery.md#physical-control-plane-recovery).
+1. **Monitor the recovered hosts.** Check [node 2's watchdog](../runbooks/troubleshooting.md#network-instability)
+   and node 3's memory and temperatures under GPU load. The cause of node 3's
+   delayed return is unknown. Have console access for the next [rolling restart](recovery.md#rolling-proxmox-restarts).
+   Leave `midgard` cordoned and outside maintenance. Investigate the earlier
+   [control-plane outage](recovery.md#physical-control-plane-recovery).
 2. **Prove database recoverability.** Keep the [writer fencing rule](recovery.md#database-pod-stranded-on-an-unavailable-worker)
    for any forced relocation. Use schema 10 and the current grants as the baseline.
    [Restore in isolation](recovery.md#database-and-identity-restore) and compare all
@@ -87,7 +86,10 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
    further disruption. The API server is at 1.34.4. Plan the held Kubernetes
    package upgrades with a matching client and verify one minor release at a
    time. Schedule [volume engine updates](recovery.md#longhorn-and-nats-release-recovery)
-   separately. Attached volumes still use 1.11.1 or 1.11.2 engines.
+   separately. Attached volumes still use 1.11.1 or 1.11.2 engines. Review
+   Longhorn's `nfs-common` and `dm_crypt` warnings before introducing shared
+   or encrypted volumes. Preserve the [worker exclusion](recovery.md#node-local-cni-and-longhorn-recovery)
+   for single-path Longhorn disks.
 4. **Verify native consent and tools.** [Reconnect each client](authentication.md#rollout-and-rollback)
    and check refusal of prior tokens, cross-account access, logout and
    revocation. Verify an authorized same-origin browser write and session
@@ -124,12 +126,13 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
-| 27 Dec 2026 host maintenance | Patched 11 systems, excluding `midgard`. Verified new boot IDs, expected kernels, clean package audits, zero failed units and no reboot flags on nine. Nodes 1, 2 and 4 ran PVE Manager 9.3.1 and `7.0.14-36-pve`. Their four guests booted on QEMU 11.1.3-7 and `6.8.0-163-generic` and answered agent pings. Minecraft passed its health and RCON checks. Kubernetes packages remain held. |
+| 27 Dec 2026 host maintenance | Patched and verified all 11 systems in scope, excluding `midgard`. Each had a new boot ID, the expected kernel, a clean package audit, zero failed units and no reboot flag. All four Proxmox hosts ran PVE Manager 9.3.1 and `7.0.14-36-pve` with four votes. All five guests booted on QEMU 11.1.3-7 and `6.8.0-163-generic` and answered agent pings. Minecraft passed its health and RCON checks. Kubernetes packages remain held. |
 | 27 Dec 2026 physical hosts | Verified a root-only pre-reboot etcd snapshot on `yggdrasil`. The API and etcd passed on `7.0.0-56-generic`. On `svartalfheim` (`6.18.65+rpt-rpi-v8`) the private S3 socket failed before the wired address arrived. Deployed [FreeBind](storage.md) on the same private listener and verified both authenticated backup listings. [Storage acceptance](https://github.com/labiraus/homelab/actions/runs/52170396079) passed. A second cold boot remains untested. |
-| 27 Dec 2026 node 3 | Installed the matching NVIDIA 580.196.07 open driver on the drained `helheim` guest. VM 3103 shut down cleanly at 21:31 UTC. Node 3 left Corosync at 21:32 during the requested reboot. A targeted wake packet did not restore SSH or cluster membership by 21:40 UTC. The surviving three votes retained quorum. The new host kernel, guest boot and GPU remain unverified. |
-| 27 Dec 2026 service recovery | CNPG resumed the cleanly hibernated writer on `niflheim` with the original volume. Verified its ready endpoint, SQL roles and Pomerium TLS sessions. PostgreSQL and CNPG confirmed fresh WAL archiving at 21:40 UTC. Removed live hostname overrides absent from the installed UI, external and orchestrator charts. All 18 public checks and the Google redirects passed again. Seven of eight deployments were ready. Only vLLM still selected `helheim`. Twelve attached volumes had 24 read-write replicas, four existing recovery databases resumed on their own claims and four JetStream streams had no lag. A fresh isolated restore remains open. |
-| 27 Dec 2026 node 2 | Before maintenance, kernel logs showed Intel hardware unit hangs and the watchdog reset `nic0` despite successful gateway checks through `vmbr0`. After the [bridge-aware watchdog fix](../scripts/network-watch.sh) and kernel reboot, VM 3102 started automatically and `alfheim` renewed its lease. TSO and GSO were both on. Over 26 watchdog runs the carrier loss counter stayed at one and the kernel logged no link drops or hardware unit hangs. |
-| 27 Dec 2026 cluster recovery | [Istio and Longhorn](https://github.com/labiraus/homelab/actions/runs/52162472842) reconciled at 1.31.6 and 1.13.1. A temporary stable API setting restored sidecar admission before the matching charts arrived. MetalLB 0.16.2 succeeded on retry. Before the rolling reboots all four workers had current managers and CSI Pods, 12 attached volumes were healthy with 24 read-write replicas, and Prometheus was ready. The PVC-backed embeddings Pod returned 1,024 finite coordinates before and after retiring the temporary Pod. Qwen chat passed through the internal Envoy gateway before node 3 shut down. All 16 Istio proxy containers observed in running Pods after recovery used 1.31.6. |
+| 27 Dec 2026 node 3 | VM 3103 shut down cleanly at 21:31 UTC. The previous host journal ended during shutdown at 21:32. The operator rebooted the host and VM 3103 started automatically at 22:05. Verified [all five PCI bindings](infrastructure.md#physical-host-setup-facts) and restored the balanced host profile with the powersave governor and turbo off. `helheim` reported the RTX 2070 with NVIDIA 580.196.07. The worker returned to service with a fresh lease, Cilium ready and one allocatable GPU. |
+| 27 Dec 2026 GPU chat | The [vLLM cache](inference.md#local-model-experiments) was an `emptyDir`. The container started at 22:07:45 UTC and became ready at 22:21:09 without restarting. The [gateway smoke test](inference.md#runtime-smoke-test) received a nonempty Qwen2.5 3B AWQ response and removed its Job. The host reported 57°C and 1.3 GiB of available memory immediately after testing. |
+| 27 Dec 2026 service recovery | CNPG resumed the cleanly hibernated writer on `niflheim` with the original volume. Verified its ready endpoint, SQL roles and Pomerium TLS sessions. PostgreSQL and CNPG confirmed fresh WAL archiving through 22:21 UTC. Removed live hostname overrides absent from the installed UI, external and orchestrator charts. All 18 public checks and the Google redirects passed again. All eight deployments had ready endpoints. Four existing recovery databases resumed on their own claims and four JetStream streams had no lag. A fresh isolated restore remains open. |
+| 27 Dec 2026 node 2 | Before maintenance, kernel logs showed Intel hardware unit hangs and the watchdog reset `nic0` despite successful gateway checks through `vmbr0`. After the [bridge-aware watchdog fix](../scripts/network-watch.sh) and kernel reboot, VM 3102 started automatically and `alfheim` renewed its lease. TSO and GSO were both on. Over 48 watchdog runs the carrier loss counter stayed at one and the kernel logged no link drops or hardware unit hangs. |
+| 27 Dec 2026 cluster recovery | [Istio and Longhorn](https://github.com/labiraus/homelab/actions/runs/52162472842) reconciled at 1.31.6 and 1.13.1. A temporary stable API setting restored sidecar admission before the matching charts arrived. MetalLB 0.16.2 succeeded on retry. After the reboots, all four workers had ready managers, CSI Pods and schedulable disks. Twelve attached volumes were healthy with 24 read-write replicas. All used ReadWriteOnce with Longhorn volume encryption disabled. Longhorn flagged missing `nfs-common`, unloaded `dm_crypt` and active multipathd. Verified the IET exclusion on all four workers. Prometheus was ready, the PVC-backed embeddings Pod returned 1,024 finite coordinates and all 18 Istio proxy containers observed in running Pods used 1.31.6. |
 | 27 Dec 2026 storage and queues | [Longhorn 1.12.2 and NATS 2.15.4](https://github.com/labiraus/homelab/actions/runs/52156911313) reconciled after clearing stale manager and CSI deletion blockers on `alfheim`. Its two attachments were retained. Verified three current managers and CSI Pods, ten healthy attached volumes and 20 read-write replicas. The [single-path exclusion](recovery.md#node-local-cni-and-longhorn-recovery) and release of one unused multipath mapping restored Redis 8.10.3. NATS had three members and four replicated streams without lag. Both private backup bucket listings passed after Pi patching. CNPG still uses MinIO. |
 | 27 Dec 2026 database upgrade | The [controller rollout](https://github.com/labiraus/homelab/actions/runs/52157830970) installed CNPG 1.30.2. The single writer paused twice during the manager and database updates. PostgreSQL 16.15 recovered on `helheim` with a ready write endpoint and WAL archiving. CNPG applied the dedicated Pomerium database. Local psql verified TLS, role restrictions and app database refusal, then revoked and rechecked public database and schema privileges. After cutover CNPG completed `app-db-pomerium-20261227` at 20:42 UTC. The primary archived WAL after completion. An isolated restore remains open. |
 | 27 Dec 2026 Pomerium preparation | Created both [new Secrets](secrets.md#pomerium-credentials) after verifying the database certificate. The [network-isolated fixture](testing.md#pomerium-browser-and-native-oauth) passed Chromium OIDC, consent, registration, PKCE, rotation, replay refusal, revocation, proxy restart and logout with Pomerium v0.34.4 and PostgreSQL over verified TLS. The 35 chart combinations, composed overlays, installed CRD schema checks and disposable PostgreSQL restore passed. A second sign-in for `/sw.js` during the first login also preserved the original callback. |

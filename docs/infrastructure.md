@@ -40,6 +40,11 @@ Record new durable physical-host facts here rather than in separate agent memory
   VM 3102 (`alfheim`) starts at boot. The gateway probe belongs on `vmbr0`.
   Check the [watchdog and carrier counters](../runbooks/troubleshooting.md#network-instability)
   before changing the cable, bridge, or NIC settings.
+- `proxmox-node3` starts VM 3103 (`helheim`) at boot. The guest uses five
+  [PCI mappings](recovery.md#if-terraform-fails-with-pci-device-mapping-not-found) for Intel UHD 630, NVIDIA
+  RTX 2070 Mobile, audio, USB and UCSI. Check `qm config 3103` and the five
+  `vfio-pci` bindings with `lspci -nnk` on the host. Verify the driver with
+  `nvidia-smi` in the guest, then check Kubernetes GPU capacity.
 - All four Proxmox hosts use the signed
   [Proxmox no-subscription repositories](https://pve.proxmox.com/pve-docs/pve-admin-guide.html#sysadmin_package_repositories)
   for PVE 9 on Debian Trixie. On node3, `pve-no-subscription.sources` covers
@@ -136,9 +141,13 @@ pvesh get /nodes/$(hostname)/hardware/pci --pci-class-blacklist ""
 lsmod | grep vfio
 ```
 
-Do not blacklist `i915` on these hosts as part of the base setup. Each current Proxmox node only has an integrated Intel GPU, and blacklisting the host driver too early can remove local console output before you have verified passthrough on a rebuilt worker VM.
+Keep `i915` available during base setup. Blacklisting the host driver too
+early can remove local console output before you have verified passthrough
+on a rebuilt worker VM. Check the [host's actual graphics devices](#physical-host-setup-facts)
+and confirm an alternate console path first.
 
-For `helheim` host heat management on `proxmox-node3`, use the helper script in this repo:
+After a `proxmox-node3` reboot, verify the active power settings before
+starting GPU work on `helheim`. Use the helper to select the desired profile.
 
 ```bash
 ./scripts/helheim-performance.sh down
