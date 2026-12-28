@@ -558,6 +558,20 @@ snapshot, volume identity, manifest and referenced blocks. A volume backup
 of a running application is crash-consistent. Rehearse a separate restore
 before relying on application consistency. Retain CNPG base backups and WAL.
 
+For an isolated Redis rehearsal, match the source claim UID, volume, completed
+snapshot, size and backup URL. Create a fresh namespace with default-deny ingress
+and egress, then a unique nondefault [Longhorn storage class](https://longhorn.io/docs/1.13.1/references/storage-class-parameters/)
+with `fromBackup` set to that URL. Bind a fresh equal-size claim. Verify its
+CSI handle differs from the source and wait for restoration to finish before
+mounting the copy read-only. Use the deployed image with an unprivileged user,
+no service account token and a writable scratch directory. On scratch copies,
+check the RDB and AOF manifest with Redis tools and replay with TCP disabled,
+a private Unix socket and `aof-load-truncated no`. Verify PING and compare the
+key count and known data to independent evidence. An empty database only
+exercises startup and file integrity. Delete only UID-verified drill resources.
+Wait for detachment before releasing the claim, verify the PV and restored
+volume disappear and recheck the original and backup.
+
 Check the CSI DaemonSet UID and deletion timestamp as well as the ready
 counts. A deleting DaemonSet can still report three ready instances after
 its only remaining Pod is terminating on an unreachable node. Identify

@@ -207,6 +207,13 @@ The private SeaweedFS bucket `minecraft-backups` holds Minecraft offloads on
 inactive `profiles/`; `manifest.json` records full SHA-256 readback verification
 and local removal status. An incomplete manifest is not a completed offload.
 
+Read **both** `manifest.json` and `chunked/manifest.json` from S3. Compare
+the latter with the VM checkpoint. Original and chunked uploads track completion
+separately. The archive-specific manifest is written before local cleanup.
+Use the corresponding parent item for the final comparison and removal flags.
+Check [the reconciled inventory](status.md#minecraft-storage-offload-attempt)
+before resuming transfers or switching profiles.
+
 The low-memory retry uses the `chunked/` subprefix: each archive is split into
 ordered 8 MiB objects with an archive-specific manifest containing each part's
 size/hash and the complete archive hash. Reconstruct by downloading and verifying
