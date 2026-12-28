@@ -1804,10 +1804,26 @@ test("device versions survive reload and a lost proposal acknowledgement without
   await name.fill("Second name");
   await keep.click();
   await expect(draft).toContainText("Device versions · 2");
+  await name.fill("Unkept edits");
+  await draft.getByLabel("Proposal reason").fill("Recover after restart");
+  await expect(draft).toContainText("Recovery copy saved on this device.");
   expect(state.changes).toHaveLength(0);
   await page.reload();
+  const recover = draft.getByRole("button", { name: "Restore working edits" });
+  await expect(recover).toHaveCount(1);
+  await expect(name).not.toHaveValue("Unkept edits");
+  await recover.focus();
+  await page.keyboard.press("Enter");
+  await expect(name).toHaveValue("Unkept edits");
+  await expect(draft.getByLabel("Proposal reason")).toHaveValue(
+    "Recover after restart",
+  );
+  expect(state.changes).toHaveLength(0);
   await draft.getByText("Device versions · 2").click();
   await draft.getByRole("button", { name: "Restore version 1" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await draft.getByRole("button", { name: "Discard recovery copy" }).click();
+  await expect(recover).toHaveCount(0);
   await expect(name).toHaveValue("Mara of Ashfall");
   await expect(draft.getByLabel("Proposal reason")).toHaveValue(
     "Original diplomat",
@@ -1821,6 +1837,7 @@ test("device versions survive reload and a lost proposal acknowledgement without
   await expect(draft).toContainText(
     /Proposal · Original diplomat · (Waiting to sync|Synced)/,
   );
+  await expect(recover).toHaveCount(0);
   await expect(
     draft.getByRole("button", { name: "Save AI candidate as draft" }),
   ).toHaveCount(0);

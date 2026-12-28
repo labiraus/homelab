@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   candidateLibrary,
   deviceActor,
+  discardRecovery,
   downloadWriting,
   exportCandidate,
   importCandidate,
   keepCandidate,
   offlineEnabled,
   onDeviceChange,
+  registerLocalWriter,
+  writeRecovery,
 } from "./worldOffline.js";
 
 // One read per world, independent of message count. A late read must not
@@ -54,9 +57,56 @@ const states = {
   "sign-in": "Sign in to sync",
 };
 
+function useRecovery(account, name, id, edits) {
+  const [result, setResult] = useState(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!edits && !started.current) return;
+    started.current = true;
+    let active = true;
+    const pending = writeRecovery(
+      account,
+      name,
+      id,
+      edits && JSON.parse(edits),
+    );
+    const stop = registerLocalWriter(() => pending);
+    pending.then(
+      () => {
+        if (active) setResult({ edits });
+      },
+      (error) => {
+        if (active) setResult({ edits, error: error.message });
+      },
+    );
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [account, name, id, edits]);
+  if (result?.edits === edits && result?.error)
+    return (
+      <p role="alert">
+        Could not update device recovery. {result.error} Copy your edits before
+        leaving.
+      </p>
+    );
+  if (!edits) return null;
+  return (
+    <p role="status" className="wb-sync-status">
+      {result?.edits === edits
+        ? "Recovery copy saved on this device."
+        : "Saving a recovery copy…"}
+    </p>
+  );
+}
+
 export default function WorldCandidateVersions({
+  account,
   name,
+  original,
   versions = [],
+  recoveries = [],
   proposals = [],
   operations,
   reason,
@@ -68,6 +118,19 @@ export default function WorldCandidateVersions({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [slot] = useState(() => crypto.randomUUID());
+  const copies = recoveries.filter((v) => v.id !== slot);
+  const edits = JSON.stringify({ operations, reason });
+  const matches = (v) =>
+    edits === JSON.stringify({ operations: v.operations, reason: v.reason });
+  const needsCopy =
+    !saved &&
+    operations.length &&
+    !matches({ operations: original, reason: "" }) &&
+    !versions.some(matches) &&
+    !copies.some(matches) &&
+    !proposals.some((item) => matches(item.body));
+  const recovery = useRecovery(account, name, slot, needsCopy ? edits : null);
   async function act(action) {
     setSaving(true);
     setNotice("");
@@ -82,6 +145,45 @@ export default function WorldCandidateVersions({
   }
   return (
     <section className="wb-versions" aria-label="Device versions">
+      {recovery}
+      {copies.map((copy) => (
+        <article key={copy.id}>
+          <strong>
+            Recovery copy · {new Date(copy.createdAt).toLocaleString()}
+          </strong>
+          <p>
+            {copy.operations.map((op) => op.record?.label || op.id).join(", ")}
+          </p>
+          {copy.reason && <p>{copy.reason}</p>}
+          <p className="wb-muted">
+            Restoring replaces your working edits. Keep a version first to
+            preserve them.
+          </p>
+          <button
+            disabled={disabled || saving}
+            onClick={() => {
+              onRestore(copy);
+              setNotice("Recovered working edits. No proposal was sent.");
+              setError("");
+            }}
+          >
+            Restore working edits
+          </button>
+          <button
+            disabled={disabled || saving}
+            onClick={() => {
+              if (!window.confirm("Remove this recovery copy from the device?"))
+                return;
+              void act(async () => {
+                await discardRecovery(account, copy);
+                return "Recovery copy removed.";
+              });
+            }}
+          >
+            Discard recovery copy
+          </button>
+        </article>
+      ))}
       {!saved && (
         <button
           onClick={() =>

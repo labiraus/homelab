@@ -86,8 +86,11 @@ With offline writing enabled, keep individual versions of a saved thread’s
 candidate on the device. [Move one version](../../docs/worldbuilder/experience.md#moving-a-draft-between-devices)
 by exporting it and importing it on the same answer under the same account.
 Synced proposal receipts link back to the result on the originating device.
-Unsaved edits survive mounted section/thread navigation and polling. Reloading
-or leaving the world or account can lose them. Save receipts distinguish
+Applied proposal edits and reasons on saved answers also get a per-editor
+recovery copy when offline writing is enabled. After reload use **Restore
+working edits** on the same answer. Wait for the local save confirmation
+before leaving. Unapplied fields and edits in temporary chats can be lost.
+Recovery does not queue a save. Save receipts distinguish
 device queueing from server persistence. Never repin or replay inference implicitly.
 
 The account menu retains online document tools: inventory, scan, search/context,

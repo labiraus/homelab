@@ -166,6 +166,41 @@ export async function keepCandidate(name, operations, reason) {
   channel?.postMessage({ changed: true });
 }
 
+// A mounted editor owns one mutable slot. A different tab or a reload gets
+// another ID, so a new edit cannot overwrite a previous session's only copy.
+export async function writeRecovery(account, name, id, edits) {
+  const d = await db();
+  if (account !== actor || !offlineEnabled()) throw Error("Account changed.");
+  const k = key(`${name}/recovery/${id}`, account);
+  if (edits) {
+    const { operations, reason } = edits;
+    await d.put(
+      "drafts",
+      { name, id, operations, reason, createdAt: Date.now(), recovery: true },
+      k,
+    );
+  } else {
+    await d.delete("drafts", k);
+  }
+  if (account !== actor || !offlineEnabled()) throw Error("Account changed.");
+  changed("writing");
+}
+
+export async function discardRecovery(account, copy) {
+  const d = await db();
+  if (account !== actor || !offlineEnabled()) throw Error("Account changed.");
+  const k = key(`${copy.name}/recovery/${copy.id}`, account);
+  const tx = d.transaction("drafts", "readwrite");
+  const current = await tx.store.get(k);
+  const stale = JSON.stringify(current) !== JSON.stringify(copy);
+  if (!stale && actor === account && offlineEnabled()) await tx.store.delete(k);
+  await tx.done;
+  if (account !== actor || !offlineEnabled()) throw Error("Account changed.");
+  changed();
+  channel?.postMessage({ changed: true });
+  if (stale) throw Error("The recovery copy changed. Review it again.");
+}
+
 const candidateFormat = "worldbuilder-candidate-v1";
 const versionID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -344,14 +379,18 @@ export async function candidateLibrary(path) {
   );
   const library = new Map();
   const entry = (name) => {
-    if (!library.has(name)) library.set(name, { versions: [], proposals: [] });
+    if (!library.has(name))
+      library.set(name, { versions: [], recoveries: [], proposals: [] });
     return library.get(name);
   };
   for (const version of versions
     .filter(validDraft)
     .sort((a, b) => b.createdAt - a.createdAt)) {
-    if (typeof version.name === "string" && version.name.startsWith(prefix))
-      entry(version.name).versions.push(version);
+    if (typeof version.name !== "string" || !version.name.startsWith(prefix))
+      continue;
+    const group = entry(version.name);
+    if (version.recovery === true) group.recoveries.push(version);
+    else group.versions.push(version);
   }
   for (const item of await deviceQueue()) {
     if (
@@ -983,9 +1022,12 @@ export async function importDevice(text) {
         throw Error("Wrong draft account.");
       }
       if (/^\/[^/]+\/candidates\//.test(k.slice(account.length + 1))) {
-        if (k !== key(`${v?.name}/${v?.id}`, account))
+        const suffix = v?.recovery === true ? "recovery/" : "";
+        if (k !== key(`${v?.name}/${suffix}${v?.id}`, account))
           throw Error("Wrong version key.");
-        checkCandidate(v, v.name);
+        const version = { ...v };
+        if (suffix) delete version.recovery;
+        checkCandidate(version, v.name);
         await insertCandidate(tx.objectStore("drafts"), k, v);
       } else {
         await tx.objectStore("drafts").put(v, k);

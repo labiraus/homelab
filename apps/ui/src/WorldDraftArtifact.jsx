@@ -6,6 +6,7 @@ import { RecordSummary } from "./WorldResponse.jsx";
 export default function WorldDraftArtifact({
   operations,
   original,
+  recoverable,
   onChange,
   api,
   path,
@@ -55,8 +56,9 @@ export default function WorldDraftArtifact({
   return (
     <section className="wb-draft-artifact" aria-label="Working draft">
       <p className="wb-muted">
-        Unsaved working draft · edits stay in this open world. Save explicitly
-        before refreshing or switching worlds.
+        {recoverable
+          ? "Working draft · apply detailed edits to include them in device recovery. Save a proposal separately."
+          : "Unsaved working draft · save before refreshing or switching worlds."}
       </p>
       {error && <p role="alert">{error}</p>}
       {loading && <p role="status">Loading the original published context…</p>}

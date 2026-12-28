@@ -10,6 +10,8 @@ import {
   candidateKey,
   candidateLibrary,
   keepCandidate,
+  writeRecovery,
+  discardRecovery,
   exportCandidate,
   importCandidate,
   cacheRead,
@@ -47,6 +49,45 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("Durable account-separated authoring", () => {
+  it("isolates recovery slots from kept versions, queues, other tabs and accounts", async () => {
+    const account = "author@example.test";
+    const scope = { revision: 4, timeline: "main", at: "-9223372036854775808" };
+    const name = candidateKey("/w", "thread", "reply", scope);
+    const first = crypto.randomUUID(),
+      second = crypto.randomUUID();
+    const edits = body();
+    edits.operations[0].record.from = "9223372036854775807";
+    const read = async () => (await candidateLibrary("/w")).get(name);
+    await writeRecovery(account, name, first, edits);
+    const [stale] = (await read()).recoveries;
+    await writeRecovery(account, name, first, { ...edits, reason: "Newer" });
+    await writeRecovery(account, name, second, edits);
+    await expect(discardRecovery(account, stale)).rejects.toThrow(/changed/);
+    expect((await read()).recoveries).toHaveLength(2);
+    expect((await read()).versions).toEqual([]);
+    expect(await deviceQueue()).toEqual([]);
+    await expect(exportCandidate(name, first)).rejects.toThrow(/available/);
+    const backup = await exportDevice();
+    await clearDevice();
+    await bindDeviceAccount(account);
+    await enableOffline();
+    expect(await read()).toBeUndefined();
+    await importDevice(backup);
+    await writeRecovery(account, name, first, null);
+    const [copy] = (await read()).recoveries;
+    expect(copy).toMatchObject({ id: second, operations: edits.operations });
+    await bindDeviceAccount("other@example.test");
+    await enableOffline();
+    expect(await read()).toBeUndefined();
+    await expect(writeRecovery(account, name, first, edits)).rejects.toThrow(
+      /Account/,
+    );
+    await expect(discardRecovery(account, copy)).rejects.toThrow(/Account/);
+    await bindDeviceAccount(account);
+    await enableOffline();
+    await discardRecovery(account, copy);
+    expect(await read()).toBeUndefined();
+  });
   it("keeps independent candidate versions and proposal links under the original account and pin", async () => {
     const key = candidateKey("/w", "thread", "reply", {
       revision: 4,
@@ -131,6 +172,7 @@ describe("Durable account-separated authoring", () => {
     expect(results.sort()).toEqual([false, true]);
     expect((await candidateLibrary("/w")).get(name)).toEqual({
       versions: [version],
+      recoveries: [],
       proposals: [],
     });
     expect(await deviceQueue()).toEqual([]);
@@ -429,6 +471,9 @@ describe("Durable account-separated authoring", () => {
     await expect(saveLocalDraft("quota", { text: "Keep" })).rejects.toThrow(
       "Storage full",
     );
+    await expect(
+      writeRecovery("author@example.test", "quota", crypto.randomUUID(), body()),
+    ).rejects.toThrow("Storage full");
     await expect(
       worldRequest("/w/changes", body(), {}, offline),
     ).rejects.toThrow("Storage full");

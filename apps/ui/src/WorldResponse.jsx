@@ -382,7 +382,7 @@ export default function WorldResponse({
     setSaved("");
     setError("");
     retry.current = null;
-    setSeparate(true);
+    setSeparate(!version.recovery);
   }
   const story = result.workflow === "story_turn";
   const narrative = result.workflow === "narrative_generate";
@@ -480,6 +480,7 @@ export default function WorldResponse({
         <WorldDraftArtifact
           operations={operations}
           original={result.operations || []}
+          recoverable={!!name && !!library.entries}
           onChange={setOperations}
           api={api}
           path={path}
@@ -511,7 +512,10 @@ export default function WorldResponse({
           <p role="status">Checking device versions…</p>
         ) : (
           <WorldCandidateVersions
+            key={JSON.stringify([library.account, name])}
+            account={library.account}
             name={name}
+            original={result.operations || []}
             {...history}
             saved={saved}
             operations={operations}

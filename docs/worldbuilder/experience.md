@@ -221,11 +221,23 @@ out-of-scope edits, stale revisions and validation failures. For an inline save
 with a complete open preview, it compares the server’s saved diff to the preview.
 The proposal review remains available if reading the comparison fails.
 
-With offline writing enabled, **Keep version on this device** stores operations
-and the proposal reason for a saved conversation result. The local key includes
-account, world, conversation, answer, revision, timeline and time. Restoring a
-version explicitly replaces the working fields. It never invokes AI or submits
-a proposal. Unkept edits can still be lost on refresh or world exit.
+With offline writing enabled, editing a proposal in a saved conversation
+updates a recovery copy of the operations and proposal reason. Wait for
+**Recovery copy saved on this device** before leaving. Apply detailed editor
+fields first. Temporary conversations and unapplied fields can still be lost.
+A storage error leaves the working text open to copy.
+
+Each open editor has its own copy, scoped to account, world, conversation,
+answer, revision, timeline and exact time. After a reload, open the same answer
+and choose **Restore working edits**. This replaces the working fields without
+calling AI or sending a proposal. **Discard recovery copy** asks for confirmation
+and refuses to delete a copy changed by another tab. Older recovery copies stay
+available until discarded or cleared with account data.
+
+Choose **Keep version on this device** to preserve a specific edit for later
+comparison or transfer. Kept versions and proposal receipts have separate
+controls. A full device export includes recovery copies. A single-version
+export contains only the chosen kept version.
 
 An explicit inline proposal save associates the device queue receipt with the
 same answer. After reload, users can inspect pending delivery or open a synced
