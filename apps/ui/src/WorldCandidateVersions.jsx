@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import WorldPrivateDrafts from "./WorldPrivateDrafts.jsx";
+import { VersionComparison } from "./WorldChangePreview.jsx";
 import {
   candidateLibrary,
   deviceActor,
@@ -113,6 +114,7 @@ export default function WorldCandidateVersions({
   proposals = [],
   operations,
   reason,
+  detail,
   disabled,
   saved,
   onRestore,
@@ -123,9 +125,15 @@ export default function WorldCandidateVersions({
   const [error, setError] = useState("");
   const [slot] = useState(() => crypto.randomUUID());
   const copies = recoveries.filter((v) => v.id !== slot);
-  const edits = JSON.stringify({ operations, reason });
+  const working = { operations, reason };
+  const edits = JSON.stringify({ ...working, detail });
   const matches = (v) =>
-    edits === JSON.stringify({ operations: v.operations, reason: v.reason });
+    edits ===
+    JSON.stringify({
+      operations: v.operations,
+      reason: v.reason,
+      detail: v.detail,
+    });
   const needsCopy =
     !saved &&
     operations.length &&
@@ -158,6 +166,14 @@ export default function WorldCandidateVersions({
             {copy.operations.map((op) => op.record?.label || op.id).join(", ")}
           </p>
           {copy.reason && <p>{copy.reason}</p>}
+          {copy.detail && (
+            <p>
+              Unapplied fields ·{" "}
+              {copy.detail.draft.label || copy.detail.draft.id}. Restore to
+              resume editing. The comparison shows applied edits only.
+            </p>
+          )}
+          <VersionComparison working={working} version={copy} />
           <p className="wb-muted">
             Restoring replaces your working edits. Keep a version first to
             preserve them.
@@ -212,6 +228,7 @@ export default function WorldCandidateVersions({
             account={account}
             name={name}
             enabled={syncEnabled}
+            working={working}
             versions={versions}
             disabled={disabled || saving}
             onRestore={onRestore}
@@ -254,6 +271,7 @@ export default function WorldCandidateVersions({
               {v.operations.map((op) => op.record?.label || op.id).join(", ")}
             </p>
             {v.reason && <p>{v.reason}</p>}
+            <VersionComparison working={working} version={v} />
             <button
               disabled={disabled || saving}
               onClick={() => {

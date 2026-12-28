@@ -41,8 +41,7 @@ function fields(value, path = []) {
   return path.length ? [[JSON.stringify(path), value]] : [];
 }
 
-function Change({ change, inspect }) {
-  const { id, before, after } = change;
+function FieldChanges({ before, after, left, right }) {
   const original = new Map(fields(before ?? {}));
   const proposed = new Map(fields(after ?? {}));
   const keys = [...new Set([...original.keys(), ...proposed.keys()])].filter(
@@ -54,29 +53,69 @@ function Change({ change, inspect }) {
         ? JSON.stringify(map.get(key))
         : String(map.get(key)) || "Empty"
       : "Absent";
+  if (!keys.length) return <p>No field changes.</p>;
+  return keys.map((key) => {
+    const path = JSON.parse(key);
+    const operation = path[0] === "operations" && path.length > 1;
+    const label = operation
+      ? [
+          `Edit ${Number(path[1]) + 1}`,
+          ...path.slice(path[2] === "record" && path.length > 3 ? 3 : 2),
+        ]
+      : path;
+    return (
+      <div className="wb-impact-row" key={key}>
+        <strong>
+          {label
+            .map((part, i) => (i === 0 ? humanLabel(part) : part))
+            .join(" · ")}
+        </strong>
+        <div>
+          <small>{left}</small>
+          {value(original, key)}
+        </div>
+        <div>
+          <small>{right}</small>
+          {value(proposed, key)}
+        </div>
+      </div>
+    );
+  });
+}
+
+// Compare in operation order, including removals and repeated edits to one ID.
+// This is entirely local. A draft may contain edits that were never submitted.
+export function VersionComparison({ working, version }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Compare with working edits</summary>
+      {open && (
+        <FieldChanges
+          before={working}
+          after={{ operations: version.operations, reason: version.reason }}
+          left="Working edits"
+          right="Saved version"
+        />
+      )}
+    </details>
+  );
+}
+
+function Change({ change, inspect }) {
+  const { id, before, after } = change;
   return (
     <article>
       <h5>
         {before ? (after ? "Update" : "Remove") : "Add"} ·{" "}
         {describe(before ?? after)}
       </h5>
-      {keys.map((key) => (
-        <div className="wb-impact-row" key={key}>
-          <strong>
-            {JSON.parse(key)
-              .map((part, i) => (i === 0 ? humanLabel(part) : part))
-              .join(" · ")}
-          </strong>
-          <div>
-            <small>Published</small>
-            {value(original, key)}
-          </div>
-          <div>
-            <small>Proposed</small>
-            {value(proposed, key)}
-          </div>
-        </div>
-      ))}
+      <FieldChanges
+        before={before}
+        after={after}
+        left="Published"
+        right="Proposed"
+      />
       {before && (
         <button onClick={() => inspect(id)}>Inspect original · {id}</button>
       )}

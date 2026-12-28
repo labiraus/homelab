@@ -173,10 +173,18 @@ export async function writeRecovery(account, name, id, edits) {
   if (account !== actor || !offlineEnabled()) throw Error("Account changed.");
   const k = key(`${name}/recovery/${id}`, account);
   if (edits) {
-    const { operations, reason } = edits;
+    const { operations, reason, detail } = edits;
     await d.put(
       "drafts",
-      { name, id, operations, reason, createdAt: Date.now(), recovery: true },
+      {
+        name,
+        id,
+        operations,
+        reason,
+        ...(detail && { detail }),
+        createdAt: Date.now(),
+        recovery: true,
+      },
       k,
     );
   } else {
@@ -292,6 +300,41 @@ function checkCandidate(v, name) {
       } else if (typeof val !== "string") invalid();
     }
   }
+}
+
+// Only a full device backup can carry an unfinished form. It must refer to
+// the exact operation in its recovery copy. Keep incomplete strings as typed.
+function checkRecoveredFields(version) {
+  const { index, draft, attributes, fields, relations } = version.detail ?? {};
+  const record = version.operations?.[index]?.record;
+  const rows = (values) =>
+    Array.isArray(values) &&
+    values.every(
+      (row) => typeof row?.name === "string" && typeof row.value === "string",
+    );
+  if (
+    !Number.isSafeInteger(index) ||
+    !record ||
+    draft?.id !== record.id ||
+    draft.kind !== record.kind ||
+    ![fields, relations, attributes].every(rows)
+  )
+    throw Error("Invalid recovered fields.");
+  const normalized = { ...draft };
+  for (const key of ["from", "until"]) {
+    if (typeof normalized[key] === "string") delete normalized[key];
+  }
+  // A tick can be partway through an edit, including a lone minus sign.
+  if (normalized.valueType === "tick" && typeof normalized.value === "string")
+    normalized.value = "0";
+  const { detail, ...base } = version;
+  checkCandidate(
+    {
+      ...base,
+      operations: [{ action: "put", id: record.id, record: normalized }],
+    },
+    base.name,
+  );
 }
 
 export async function exportCandidate(name, id) {
@@ -1047,7 +1090,13 @@ export async function importDevice(text) {
         if (k !== key(`${v?.name}/${suffix}${v?.id}`, account))
           throw Error("Wrong version key.");
         const version = { ...v };
-        if (suffix) delete version.recovery;
+        if (suffix) {
+          delete version.recovery;
+          if (Object.hasOwn(version, "detail")) {
+            checkRecoveredFields(version);
+            delete version.detail;
+          }
+        }
         checkCandidate(version, v.name);
         await insertCandidate(tx.objectStore("drafts"), k, v);
       } else {

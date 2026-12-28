@@ -339,7 +339,9 @@ export default function WorldResponse({
   const [operations, setOperations] = useState(() =>
     structuredClone(result.operations || []),
   );
-  const [editing, setEditing] = useState(false);
+  const [detail, setDetail] = useState();
+  const [editorOpen, setEditing] = useState(false);
+  const editing = editorOpen || !!detail;
   const [receipt, setReceipt] = useState(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -377,6 +379,7 @@ export default function WorldResponse({
   const localReceipt = receipt?.local && !synced;
   const needsChoice = linked && !separate && !saved;
   function restoreCandidate(version) {
+    setDetail(version.detail);
     setOperations(structuredClone(version.operations));
     setReason(version.reason);
     setReceipt(null);
@@ -488,6 +491,8 @@ export default function WorldResponse({
           scope={{ ...message.scope, revision: result.baseRevision }}
           disabled={busy || archived}
           onEditing={setEditing}
+          detail={detail}
+          onDetail={setDetail}
         />
       ) : (
         <OperationCards
@@ -518,6 +523,7 @@ export default function WorldResponse({
             name={name}
             original={result.operations || []}
             {...history}
+            detail={detail}
             sync={
               privateDrafts && message.id.endsWith("-result")
                 ? {

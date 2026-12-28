@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { deviceActor, offlineEnabled, setPrivateSync } from "./worldOffline.js";
+import { VersionComparison } from "./WorldChangePreview.jsx";
 
 function comparable(value) {
   return JSON.stringify(value, (_, item) =>
@@ -48,17 +49,20 @@ export default function WorldPrivateDrafts({
   route,
   scope,
   versions,
+  working,
   enabled,
   disabled,
   onRestore,
 }) {
   const [refresh, setRefresh] = useState(0);
+  const [browsing, setBrowsing] = useState(false);
+  const visible = enabled || browsing;
   const [library, setLibrary] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const { revision, timeline, at } = scope;
   const local = JSON.stringify(
-    versions.map(({ id, operations, reason, createdAt }) => [
+    (enabled ? versions : []).map(({ id, operations, reason, createdAt }) => [
       id,
       { operations, reason, createdAt },
     ]),
@@ -67,18 +71,18 @@ export default function WorldPrivateDrafts({
     setRefresh((n) => n + 1);
   }
   useEffect(() => {
-    if (!enabled) return;
+    if (!visible) return;
     window.addEventListener("online", reload);
     window.addEventListener("focus", reload);
     return () => {
       window.removeEventListener("online", reload);
       window.removeEventListener("focus", reload);
     };
-  }, [enabled]);
+  }, [visible]);
   useEffect(() => {
     setLibrary(null);
     setError("");
-    if (!enabled) return;
+    if (!visible) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function request(body, offset) {
@@ -101,7 +105,18 @@ export default function WorldPrivateDrafts({
       },
     );
     return () => controller.abort();
-  }, [api, route, account, enabled, revision, timeline, at, local, refresh]);
+  }, [
+    api,
+    route,
+    account,
+    enabled,
+    visible,
+    revision,
+    timeline,
+    at,
+    local,
+    refresh,
+  ]);
 
   async function change(action) {
     setBusy(true);
@@ -128,26 +143,41 @@ export default function WorldPrivateDrafts({
       </p>
       <button
         disabled={busy || disabled}
-        onClick={() => change(() => setPrivateSync(account, name, !enabled))}
+        onClick={() =>
+          change(async () => {
+            await setPrivateSync(account, name, !enabled);
+            setBrowsing(false);
+          })
+        }
       >
         {enabled
           ? "Turn off private sync"
           : "Enable private sync for this answer"}
       </button>
-      {enabled && (
+      {!enabled && (
+        <button disabled={busy} onClick={() => setBrowsing(!browsing)}>
+          {browsing
+            ? "Hide private versions"
+            : "View private versions without uploading"}
+        </button>
+      )}
+      {visible && (
         <button disabled={busy} onClick={reload}>
           Refresh private versions
         </button>
       )}
       {error && (
         <p role="alert">
-          Private sync paused. {error} Your device versions are unchanged.
+          {enabled
+            ? "Private sync paused."
+            : "Could not manage private versions."}{" "}
+          {error} Your device versions are unchanged.
         </p>
       )}
-      {enabled && !library && !error && (
+      {visible && !library && !error && (
         <p role="status">Checking private versions…</p>
       )}
-      {enabled && library && (
+      {visible && library && (
         <>
           <p role="status">Private server versions · {library.copies.length}</p>
           {library.conflict && (
@@ -165,6 +195,7 @@ export default function WorldPrivateDrafts({
                 {v.operations.map((op) => op.record?.label || op.id).join(", ")}
               </p>
               <p>{v.reason}</p>
+              <VersionComparison working={working} version={v} />
               <button
                 disabled={disabled || busy}
                 onClick={() => onRestore({ ...v, recovery: true })}

@@ -80,6 +80,31 @@ describe("Durable account-separated authoring", () => {
     await expect(setPrivateSync(account, name, true)).rejects.toThrow(/Account/);
   });
 
+  it("keeps incomplete record fields in full recovery backups only and rejects a different record", async () => {
+    const account = "author@example.test";
+    const name = candidateKey("/w", "thread", "reply", { revision: 4, timeline: "main" });
+    const id = crypto.randomUUID();
+    const edits = body();
+    const detail = {
+      index: 0, draft: { ...edits.operations[0].record, from: "-" },
+      fields: [], relations: [], attributes: [{ name: "", value: "unfinished" }],
+    };
+    await writeRecovery(account, name, id, { ...edits, detail });
+    const text = await exportDevice();
+    await clearDevice();
+    await bindDeviceAccount(account);
+    await enableOffline();
+    const invalid = JSON.parse(text);
+    invalid.drafts[0][1].detail.draft.id = "wrong";
+    await expect(importDevice(JSON.stringify(invalid))).rejects.toThrow(/fields/);
+    await importDevice(text);
+    const library = (await candidateLibrary("/w")).get(name);
+    expect(library.recoveries[0].detail).toEqual(detail);
+    expect(library.versions).toEqual([]);
+    expect(await deviceQueue()).toEqual([]);
+    await expect(exportCandidate(name, id)).rejects.toThrow(/available/);
+  });
+
   it("isolates recovery slots from kept versions, queues, other tabs and accounts", async () => {
     const account = "author@example.test";
     const scope = { revision: 4, timeline: "main", at: "-9223372036854775808" };

@@ -971,6 +971,7 @@ test("private sync preserves concurrent versions and remembers deletion across d
     throw Error("Use the disposable PostgreSQL browser harness.");
   const contexts = [];
   const writes = [];
+  const actions = [];
   async function device(actor) {
     const context = await browser.newContext({
       baseURL,
@@ -981,7 +982,10 @@ test("private sync preserves concurrent versions and remembers deletion across d
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== new URL(baseURL).origin) return route.abort();
-      if (route.request().method() === "POST") writes.push(url.pathname);
+      if (route.request().method() === "POST") {
+        writes.push(url.pathname);
+        actions.push(route.request().postDataJSON());
+      }
       return route.continue();
     });
     const page = await context.newPage();
@@ -1012,17 +1016,34 @@ test("private sync preserves concurrent versions and remembers deletion across d
     await keep(b.draft, "East Envoy");
     expect(writes).toEqual([]);
     await enable(a.draft, 1);
-    await enable(b.draft, 2);
     const group = b.draft.getByRole("region", { name: "Private version sync" });
     const west = group.getByRole("article").filter({ hasText: "West Envoy" });
+    await group.getByRole("button", { name: "View private versions without uploading" }).click();
+    await expect(group).toContainText("Private server versions · 1");
+    await west.getByText("Compare with working edits").click();
+    const comparison = west.locator(".wb-impact-row").filter({ hasText: "West Envoy" });
+    await expect(comparison).toContainText("East Envoy");
+    await expect(b.draft.getByLabel("Name", { exact: true })).toHaveValue("East Envoy");
+    await group.getByRole("button", { name: "Refresh private versions" }).click();
+    await expect(group).toContainText("Private server versions · 1");
+    expect(JSON.stringify(actions)).not.toContain("East Envoy");
+    await group.getByRole("button", { name: "Hide private versions" }).click();
+    await expect(west).toHaveCount(0);
+    await enable(b.draft, 2);
     await west.getByRole("button", { name: "Restore private version" }).click();
     await expect(b.draft.getByLabel("Name", { exact: true })).toHaveValue("West Envoy");
     const stranger = await device("reviewer@example.test");
     await enable(stranger.draft, 0);
     await expect(stranger.draft).not.toContainText("West Envoy");
+    await group.getByRole("button", { name: "Turn off private sync" }).click();
+    await expect(west).toHaveCount(0);
+    const paused = actions.length;
+    await group.getByRole("button", { name: "View private versions without uploading" }).click();
+    await west.getByRole("button", { name: "Restore private version" }).click();
     b.page.once("dialog", (dialog) => dialog.accept());
     await west.getByRole("button", { name: "Delete server version" }).click();
     await expect(group).toContainText("Private server versions · 1");
+    expect(actions.slice(paused).every(({ action }) => ["list", "delete"].includes(action))).toBe(true);
     await a.page.reload();
     await a.draft.getByText("Device versions · 1").click();
     const remote = a.draft.getByRole("region", { name: "Private version sync" });

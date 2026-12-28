@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import WorldRecordEditor from "./WorldRecordEditor.jsx";
 import { RecordSummary } from "./WorldResponse.jsx";
 
@@ -13,11 +13,19 @@ export default function WorldDraftArtifact({
   scope,
   disabled,
   onEditing,
+  detail,
+  onDetail,
 }) {
   const [editing, setEditing] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const remember = useCallback(
+    ({ draft, fields, relations, attributes }) =>
+      onDetail?.({ index: editing, draft, fields, relations, attributes }),
+    [editing, onDetail],
+  );
+  const pending = detail && editing === null;
   function update(index, record) {
     onChange(operations.map((op, i) => (i === index ? { ...op, record } : op)));
   }
@@ -52,17 +60,35 @@ export default function WorldDraftArtifact({
   function close() {
     setEditing(null);
     onEditing(false);
+    onDetail?.(undefined);
   }
   return (
     <section className="wb-draft-artifact" aria-label="Working draft">
       <p className="wb-muted">
         {recoverable
-          ? "Working draft · apply detailed edits to include them in device recovery. Save a proposal separately."
+          ? "Working draft · detailed edits stay on this device until applied. Save a proposal separately."
           : "Unsaved working draft · save before refreshing or switching worlds."}
       </p>
       {error && <p role="alert">{error}</p>}
       {loading && <p role="status">Loading the original published context…</p>}
-      <fieldset disabled={disabled || loading}>
+      {pending && (
+        <aside>
+          <p>
+            Recovered fields for {detail.draft.label || detail.draft.id} still
+            need review.
+          </p>
+          <button
+            disabled={disabled || loading}
+            onClick={() => open(detail.index)}
+          >
+            Resume detailed edits
+          </button>
+          <button disabled={disabled || loading} onClick={close}>
+            Continue without these fields
+          </button>
+        </aside>
+      )}
+      <fieldset disabled={disabled || loading || !!pending}>
         <legend>Shape this draft</legend>
         {operations.map((op, index) => (
           <article key={`${op.id || op.record?.id}-${index}`}>
@@ -70,6 +96,8 @@ export default function WorldDraftArtifact({
               <>
                 <WorldRecordEditor
                   record={op.record}
+                  recovered={detail}
+                  onWriting={recoverable ? remember : undefined}
                   records={catalog}
                   revision={scope.revision}
                   timeline={scope.timeline}

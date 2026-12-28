@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import useLocalWriting from "./useLocalWriting.js";
 import { exactTick } from "./worldTicks.js";
 import { calendarFromDraft } from "./worldCalendar.js";
@@ -135,6 +135,8 @@ function MapEditor({
 export default function WorldRecordEditor({
   records,
   draftKey,
+  recovered,
+  onWriting,
   revision,
   timeline,
   record,
@@ -143,25 +145,35 @@ export default function WorldRecordEditor({
   submitLabel = "Stage record",
   cancelLabel = "Start a new record",
 }) {
-  const [draft, setDraft] = useState(() =>
-    record ? structuredClone(record) : { id: "", kind: "entity", label: "" },
+  const [draft, setDraft] = useState(
+    () =>
+      recovered?.draft ??
+      (record
+        ? structuredClone(record)
+        : { id: "", kind: "entity", label: "" }),
   );
-  const [fields, setFields] = useState(() => entries(record?.fields));
-  const [relations, setRelations] = useState(() => entries(record?.relations));
-  const [attributes, setAttributes] = useState(() =>
-    entries(record?.attributes).filter(
-      (r) =>
-        record?.kind !== "rule" ||
-        ![
-          "check",
-          "birth",
-          "death",
-          "exceptions",
-          "min",
-          "max",
-          "predicates",
-        ].includes(r.name),
-    ),
+  const [fields, setFields] = useState(
+    () => recovered?.fields ?? entries(record?.fields),
+  );
+  const [relations, setRelations] = useState(
+    () => recovered?.relations ?? entries(record?.relations),
+  );
+  const [attributes, setAttributes] = useState(
+    () =>
+      recovered?.attributes ??
+      entries(record?.attributes).filter(
+        (r) =>
+          record?.kind !== "rule" ||
+          ![
+            "check",
+            "birth",
+            "death",
+            "exceptions",
+            "min",
+            "max",
+            "predicates",
+          ].includes(r.name),
+      ),
   );
   const [originalScope, setOriginalScope] = useState(() => ({
     revision,
@@ -173,6 +185,10 @@ export default function WorldRecordEditor({
     () => ({ draft, fields, relations, attributes, originalScope }),
     [draft, fields, relations, attributes, originalScope],
   );
+  const [initial] = useState(writing);
+  useEffect(() => {
+    if (writing !== initial) onWriting?.(writing);
+  }, [writing, initial, onWriting]);
   const { localSaved, localError } = useLocalWriting(draftKey, writing, (v) => {
     setOriginalScope(v.originalScope || null);
     setDraft(v.draft);

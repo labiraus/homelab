@@ -222,20 +222,29 @@ with a complete open preview, it compares the server’s saved diff to the previ
 The proposal review remains available if reading the comparison fails.
 
 With offline writing enabled, editing a proposal in a saved conversation
-updates a recovery copy of the operations and proposal reason. Wait for
-**Recovery copy saved on this device** before leaving. Apply detailed editor
-fields first. Temporary conversations and unapplied fields can still be lost.
-A storage error leaves the working text open to copy.
+updates a recovery copy of the operations, proposal reason and unfinished
+record fields. Wait for **Recovery copy saved on this device** before leaving.
+Temporary conversations can still be lost. A storage error leaves the working
+text open to copy.
 
 Each open editor has its own copy, scoped to account, world, conversation,
 answer, revision, timeline and exact time. After a reload, open the same answer
 and choose **Restore working edits**. This replaces the working fields without
-calling AI or sending a proposal. **Discard recovery copy** asks for confirmation
+calling AI or sending a proposal. For unfinished fields, choose **Resume
+detailed edits** to reopen the form in its original context. Apply the fields
+before saving, refining or keeping a version. **Continue without these fields**
+leaves the previous recovery copy available. Unapplied fields stay out of
+private sync and single-version exports.
+
+**Discard recovery copy** asks for confirmation
 and refuses to delete a copy changed by another tab. Older recovery copies stay
 available until discarded or cleared with account data.
 
 Choose **Keep version on this device** to preserve a specific edit for later
-comparison or transfer. Kept versions and proposal receipts have separate
+comparison or transfer. **Compare with working edits** shows changed fields
+and reasons side by side, in edit order. It works locally for device copies,
+recovery copies and loaded private versions. It compares applied edits only
+and leaves your working draft unchanged. Kept versions and proposal receipts have separate
 controls. A full device export includes recovery copies. A single-version
 export contains only the chosen kept version.
 
@@ -279,7 +288,11 @@ can revoke downloaded files. Use files from your own trusted devices only.
 ### Private version sync
 
 With offline writing enabled, open **Device versions** on a saved proposal
-answer. Choose **Enable private sync for this answer** on each device where
+answer. **View private versions without uploading** lets you compare, restore
+or delete existing server copies while sync is off. **Hide private versions**
+closes this view. Neither choice changes your upload preference.
+
+Choose **Enable private sync for this answer** on each device where
 you want it. This sends existing and future kept versions for that answer.
 The choice is specific to this account and browser. Importing a backup does
 not grant consent. Automatic recovery copies, proposal receipts and private

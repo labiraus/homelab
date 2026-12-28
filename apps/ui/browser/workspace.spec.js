@@ -1806,6 +1806,9 @@ test("device versions survive reload and a lost proposal acknowledgement without
   await expect(draft).toContainText("Device versions · 2");
   await name.fill("Unkept edits");
   await draft.getByLabel("Proposal reason").fill("Recover after restart");
+  await draft.getByRole("button", { name: "Edit details · Unkept edits" }).click();
+  await draft.getByLabel("Attributes value 2", { exact: true }).fill("Unapplied vow");
+  await expect(keep).toBeDisabled();
   await expect(draft).toContainText("Recovery copy saved on this device.");
   expect(state.changes).toHaveLength(0);
   await page.reload();
@@ -1815,6 +1818,12 @@ test("device versions survive reload and a lost proposal acknowledgement without
   await recover.focus();
   await page.keyboard.press("Enter");
   await expect(name).toHaveValue("Unkept edits");
+  await expect(keep).toBeDisabled();
+  await draft.getByRole("button", { name: "Resume detailed edits" }).click();
+  await expect(draft.getByLabel("Attributes value 2", { exact: true })).toHaveValue("Unapplied vow");
+  await draft.getByRole("button", { name: "Apply to working draft" }).click();
+  await expect(draft.getByLabel("motivation", { exact: true })).toHaveValue("Unapplied vow");
+  await expect(keep).toBeEnabled();
   await expect(draft.getByLabel("Proposal reason")).toHaveValue(
     "Recover after restart",
   );
