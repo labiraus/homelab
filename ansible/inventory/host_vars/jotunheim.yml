@@ -1,4 +1,5 @@
 kubernetes_manual_node_longhorn_iet: true
+kubernetes_manual_node_longhorn_client: true
 kubernetes_manual_node_gpu_labels:
   topology.kubernetes.io/zone: lab-a
   node-performance: high

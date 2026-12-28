@@ -10,7 +10,7 @@ ntp_servers = [
   "time.google.com",
 ]
 
-kube_minor_channel                   = "v1.34"
+kube_minor_channel                   = "v1.35"
 kube_version                         = ""
 kube_api_server_host                 = "192.168.8.132"
 kube_api_server_port                 = 6443

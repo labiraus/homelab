@@ -142,6 +142,16 @@ ANSIBLE_FETCH_MINIO_SECRETS=0 ./scripts/ansible-run-playbook.sh \
   --limit helheim
 ```
 
+New workers use the Kubernetes 1.35 channel. Upgrade existing nodes individually
+with the [maintenance procedure](../docs/infrastructure.md#staging-the-next-worker-maintenance-window).
+The join playbook does not drain or upgrade a running cluster.
+
+On the four dedicated Longhorn clients, `kubernetes_manual_node_longhorn_client`
+enables the NFSv4 client and persists `dm_crypt`. The `longhorn-client` tag
+runs these tasks separately. They mask the legacy RPC socket and services.
+Keep the option off on hosts using rpcbind, NFSv3 or other RPC services.
+The playbook refuses active RPC services before making that change.
+
 This worker playbook:
 
 - reconnects to the Terraform-created VM over SSH

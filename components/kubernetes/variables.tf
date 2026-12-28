@@ -110,9 +110,9 @@ variable "drain_command" {
 }
 
 variable "kube_minor_channel" {
-  description = "pkgs.k8s.io stable minor channel (for example v1.34)."
+  description = "pkgs.k8s.io stable minor channel (for example v1.35)."
   type        = string
-  default     = "v1.34"
+  default     = "v1.35"
 }
 
 variable "kube_version" {

@@ -6,3 +6,4 @@ kubernetes_manual_node_gpu_labels:
   node-llm-class: igpu
   node-llm-vram: shared
 kubernetes_manual_node_longhorn_iet: true
+kubernetes_manual_node_longhorn_client: true

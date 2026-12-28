@@ -78,6 +78,11 @@
     state: present
     update_cache: true
 
+- name: Prepare dedicated Longhorn clients for NFSv4 and dm-crypt
+  ansible.builtin.import_tasks: longhorn-client.yml
+  when: kubernetes_manual_node_longhorn_client | bool
+  tags: [longhorn-client]
+
 - name: Keep single-path Longhorn targets out of multipath
   when: kubernetes_manual_node_longhorn_iet | bool
   block:

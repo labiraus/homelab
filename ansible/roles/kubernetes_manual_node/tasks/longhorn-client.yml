@@ -1,0 +1,46 @@
+---
+- name: Check for active legacy RPC services before installing NFS utilities
+  ansible.builtin.command: systemctl is-active rpcbind.socket rpcbind.service rpc-statd.service
+  register: kubernetes_manual_node_rpc_status
+  check_mode: false
+  changed_when: false
+  failed_when: >-
+    kubernetes_manual_node_rpc_status.rc not in [3, 4] or
+    kubernetes_manual_node_rpc_status.stdout_lines | length != 3 or
+    kubernetes_manual_node_rpc_status.stdout_lines | difference(['inactive', 'unknown']) | length > 0
+
+- name: Prevent new legacy RPC listeners on dedicated NFSv4 clients
+  ansible.builtin.file:
+    src: /dev/null
+    dest: "/etc/systemd/system/{{ item }}"
+    state: link
+  loop:
+    - rpcbind.socket
+    - rpcbind.service
+    - rpc-statd.service
+
+- name: Install NFS client tools without starting additional daemons
+  ansible.builtin.apt:
+    name: nfs-common
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+
+- name: Persist dm-crypt support across restarts
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/longhorn-client.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      dm_crypt
+
+- name: Check whether dm-crypt is loaded
+  ansible.builtin.stat:
+    path: /sys/module/dm_crypt
+  register: kubernetes_manual_node_dm_crypt
+
+- name: Load dm-crypt for Longhorn
+  ansible.builtin.command: modprobe dm_crypt
+  when: not kubernetes_manual_node_dm_crypt.stat.exists
+  changed_when: true

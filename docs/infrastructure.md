@@ -342,11 +342,18 @@ to defer CoreDNS and kube-proxy. Record their actual images separately. Use a
 client [within one minor](https://kubernetes.io/releases/version-skew-policy/)
 of the API, such as the matching kubectl on `yggdrasil`.
 
-Before a [worker drain](recovery.md#rolling-proxmox-restarts), preserve Prometheus
-history, Grafana state and Alertmanager data held in `emptyDir`. Plan the writer
-and Pomerium outage and verify the existing CNPG recovery clusters' owners.
-Drain one worker at a time, upgrade kubeadm, run `kubeadm upgrade node`, update
-the kubelet and kubectl, restore package holds and verify a new lease. Uncordon
+The lab Terraform and Ansible bootstrap channel is 1.35. Keep its value aligned
+with the control plane for new workers. Changing bootstrap inputs does not
+upgrade existing machines. Leave the offline burst host cordoned until its
+separate maintenance window.
+
+Before a [worker drain](recovery.md#rolling-proxmox-restarts), inspect actual
+mounts and [preserve monitoring state](recovery.md#migrating-a-running-monitoring-stack)
+and model weights. Plan the writer and Pomerium outage and verify the existing
+CNPG recovery clusters' owners. Work on one node at a time. Upgrade kubeadm,
+preview and run `kubeadm upgrade node`, then drain with eviction budgets intact.
+After checking attachments, update the kubelet and kubectl, restore package
+holds and verify a new lease, running version, Cilium and CSI readiness. Uncordon
 and check storage, workload placement and endpoints before proceeding. On the
 control plane, preview the deferred `kubeadm upgrade apply phase addon all` with
 `--dry-run` and the verified patch path. Apply and verify both addons including

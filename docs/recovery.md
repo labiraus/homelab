@@ -497,6 +497,14 @@ for resetting the physical control plane.
 
 ## Node-local CNI and Longhorn recovery
 
+The four dedicated Ubuntu storage workers opt into the
+[Ansible client tasks](../ansible/roles/kubernetes_manual_node/tasks/longhorn-client.yml).
+The `longhorn-client` tag installs NFSv4 client utilities, masks legacy RPC
+activation and loads `dm_crypt`. Check that no existing service or mount needs
+RPC before using the tag. Verify the package, module, socket state and
+Longhorn node conditions separately. Leave the single-path IET exclusion in
+place. Installing clients does not change a volume's access mode or encryption.
+
 For `ContainerCreating` with `istio-cni ... Unauthorized`, inspect Pod events,
 node concentration and actual Istio CNI DaemonSets. Remove a node-local CNI file
 only after proving it is stale, isolating/draining that node and verifying volume
