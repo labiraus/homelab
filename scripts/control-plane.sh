@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-patch_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/kubeadm-patches"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+patch_dir="$script_dir/kubeadm-patches"
+if [[ ! -s "$script_dir/cilium-values.yaml" ]]; then
+  echo "Missing Cilium values in $script_dir" >&2
+  exit 1
+fi
 for patch in kube-apiserver+json kube-controller-manager+json kube-scheduler+json corednsdeployment+merge; do
   if [[ ! -s "$patch_dir/$patch.json" ]]; then
     echo "Missing kubeadm patch $patch_dir/$patch.json" >&2
@@ -40,13 +45,13 @@ sudo sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/conf
 sudo systemctl restart containerd
 sudo systemctl enable containerd
 
-# Add Kubernetes 1.34 repo
+# Add Kubernetes 1.35 repo
 sudo mkdir -p /etc/apt/keyrings
-curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.34/deb/Release.key \
+curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.35/deb/Release.key \
   | sudo gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
 
 echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] \
-https://pkgs.k8s.io/core:/stable:/v1.34/deb/ /" \
+https://pkgs.k8s.io/core:/stable:/v1.35/deb/ /" \
 | sudo tee /etc/apt/sources.list.d/kubernetes.list
 
 sudo apt update
@@ -55,7 +60,8 @@ sudo apt-mark hold kubelet kubeadm kubectl
 sudo systemctl enable kubelet
 
 # Initialize control plane
-sudo kubeadm init --pod-network-cidr=10.244.0.0/16 --patches="$patch_dir"
+sudo kubeadm init --kubernetes-version="$(kubeadm version -o short)" \
+  --pod-network-cidr=10.244.0.0/16 --patches="$patch_dir"
 
 # Configure kubectl
 mkdir -p $HOME/.kube
@@ -77,14 +83,9 @@ sha256sum --check "cilium-linux-${CLI_ARCH}.tar.gz.sha256sum"
 sudo tar xzvfC "cilium-linux-${CLI_ARCH}.tar.gz" /usr/local/bin
 rm "cilium-linux-${CLI_ARCH}.tar.gz" "cilium-linux-${CLI_ARCH}.tar.gz.sha256sum"
 
-# Install Cilium CNI (matches kubeadm --pod-network-cidr)
-cilium install --set ipam.operator.clusterPoolIPv4PodCIDRList="10.244.0.0/16"
+# CoreDNS and both Cilium operator replicas require joined workers.
+cilium install --version 1.19.12 --values "$script_dir/cilium-values.yaml"
 cilium status --wait
-
-# Keep the control-plane node focused on API/etcd duties. CNI and kube-proxy
-# still run there as node plumbing, but avoid scheduling CoreDNS and operators.
-kubectl -n kube-system patch deployment cilium-operator --type='merge' -p '
-{"spec":{"template":{"spec":{"affinity":{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"node-role.kubernetes.io/control-plane","operator":"DoesNotExist"}]}]}}}}}}}'
 
 kubectl -n kube-system rollout status deploy/coredns --timeout=5m
 kubectl -n kube-system rollout status deploy/cilium-operator --timeout=5m

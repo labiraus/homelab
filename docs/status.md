@@ -15,8 +15,12 @@ All eight app services have ready endpoints. A local Qwen chat request passed
 through the gateway.
 
 **Recovery verified on 28 December.** An [isolated PostgreSQL restore](recovery.md#comparing-a-physical-postgresql-16-restore)
-matched all 48 application, Worldbuilder and Pomerium tables. [Next steps](#restore-service-and-verify-the-release)
-include platform upgrades and a real MCP client session.
+matched all 48 application, Worldbuilder and Pomerium tables. All 12 attached
+volumes now use Longhorn 1.13.1. Cilium runs 1.19.12. The control plane
+runs Kubernetes 1.35.12 and the four active workers remain on 1.34.13.
+The [next maintenance window](infrastructure.md#staging-the-next-worker-maintenance-window)
+covers worker drains and deferred Kubernetes addons. [Release acceptance](#restore-service-and-verify-the-release)
+still needs a real MCP client session and separate human accounts.
 
 **Proposed release milestone** — Demonstrate that two people can propose,
 review and publish a change in Worldbuilder and read
@@ -83,14 +87,12 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
    [physical comparison](recovery.md#comparing-a-physical-postgresql-16-restore)
    against the new archive. Keep the [writer fencing rule](recovery.md#database-pod-stranded-on-an-unavailable-worker)
    for any forced relocation.
-3. **Complete platform upgrades.** Require full Proxmox membership and
-   [worker readiness](recovery.md#node-local-cni-and-longhorn-recovery) before
-   further disruption. All five active nodes run 1.34.13. Verify Cilium support
-   and [preserve the control-plane settings](infrastructure.md#control-plane-upgrades)
-   before advancing one Kubernetes minor at a time. Continue [volume engine
-   updates](recovery.md#longhorn-and-nats-release-recovery) after verifying
-   each backup. Review
-   Longhorn's `nfs-common` and `dm_crypt` warnings before introducing shared
+3. **Schedule the worker upgrades separately.** Require four Proxmox votes
+   and [worker readiness](recovery.md#node-local-cni-and-longhorn-recovery).
+   Preserve the temporary monitoring data and plan the database and login
+   outage before [draining each worker](infrastructure.md#staging-the-next-worker-maintenance-window).
+   Rehearse an isolated [Longhorn backup restore](recovery.md#longhorn-and-nats-release-recovery).
+   Review `nfs-common` and `dm_crypt` warnings before introducing shared
    or encrypted volumes. Preserve the [worker exclusion](recovery.md#node-local-cni-and-longhorn-recovery)
    for single-path Longhorn disks.
 4. **Verify native consent and tools.** [Reconnect each client](authentication.md#rollout-and-rollback)
@@ -129,7 +131,10 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
-| 28 Dec 2026 Kubernetes | Verified an etcd snapshot, upgraded the API from 1.34.4 to 1.34.13 and renewed the kubeadm certificates. Restored worker-only CoreDNS placement and verified the four patches in a dry run. All five active nodes reported Ready with 1.34.13 kubelet and kube-proxy, three held packages and clean package audits. Verified etcd, 40 ready HelmReleases, eight app endpoints and 18 public checks. Left `midgard` cordoned. |
+| 28 Dec 2026 control plane | Validated a fresh 153 MB etcd snapshot. Upgraded `yggdrasil` to 1.35.12 and etcd to 3.6.6. The kubelet restart recreated the static Pods. The API restarted once after the initial Service IP and port check timed out. Readiness, both leader leases, five active node leases, all 40 HelmReleases and 18 public checks subsequently passed. The local Qwen gateway returned a nonempty answer. Kept CoreDNS at 1.12.1 and kube-proxy and worker kubelets at 1.34.13. No worker was drained. |
+| 28 Dec 2026 networking | The Cilium preflight DaemonSet passed on five active hosts and the policy validator passed. Helm revision 3 deployed 1.19.12 with the existing CA and Hubble credentials. Both operators ran on workers. Verified the agent and Envoy images, five successful agent health checks and all 18 public checks. The Chromebook cleared transient disk pressure after image cleanup. |
+| 28 Dec 2026 Longhorn | All 12 attached V1 engines progressed through 1.12.2 to 1.13.1. Verified 24 read-write replicas and all three NATS members. Retained the detached `prometheus-history` volume. Full backups of the eleven attached volumes outside the production database covered 5,266 logical blocks in 2,122 stored blocks on private MinIO. Read back, decompressed and checked each block against its manifest. Application-level restores of those backups remain open. |
+| 28 Dec 2026 Kubernetes patch | Verified an etcd snapshot, upgraded the API from 1.34.4 to 1.34.13 and renewed the kubeadm certificates. Restored worker-only CoreDNS placement and verified the four patches in a dry run. All five active nodes reported Ready with 1.34.13 kubelet and kube-proxy, three held packages and clean package audits. Verified etcd, 40 ready HelmReleases, eight app endpoints and 18 public checks. Left `midgard` cordoned. |
 | 28 Dec 2026 database storage | Upgraded the original `app-db-1` volume live from 1.11.1 through 1.12.2 to 1.13.1. Verified two read-write replicas after each step. The writer stayed running. Only the Pomerium leases table changed in the final comparison. Verified the same lease renewed with a later expiry. |
 | 28 Dec 2026 PostgreSQL recovery | Restored CNPG backup `20261228T030000` through archived WAL to the exclusive target `2/8F01F3E0` (13:03 UTC) in an isolated namespace. Source samples bracketing the target agreed. All 19 shared, 22 Worldbuilder and 7 Pomerium table digests matched, along with catalog and privilege checks. Verified ledger protections and runtime denials. The Pomerium change sequence advanced from 223 to 255 on replay. Its definition matched, the highest stored version was 223 and the clone allocated 256. Removed only the new rehearsal and verified its volume was gone. |
 | 27 Dec 2026 host maintenance | Patched and verified all 11 systems in scope, excluding `midgard`. Each had a new boot ID, the expected kernel, a clean package audit, zero failed units and no reboot flag. All four Proxmox hosts ran PVE Manager 9.3.1 and `7.0.14-36-pve` with four votes. All five guests booted on QEMU 11.1.3-7 and `6.8.0-163-generic` and answered agent pings. Minecraft passed its health and RCON checks. Kubernetes packages remain held. |

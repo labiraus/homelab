@@ -300,7 +300,7 @@ On `yggdrasil`, [kubeadm patches](../scripts/kubeadm-patches/) preserve the
 API server's liveness and startup failure thresholds (30 and 90), the controller
 manager and scheduler election settings (2m lease, 90s renewal deadline, 10s
 retry) and CoreDNS worker placement. The [bootstrap script](../scripts/control-plane.sh)
-uses these patches at initialization. Keep the four files together and provide
+uses the same patches for a new cluster. Keep the four files together and provide
 the directory again on [each upgrade](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/control-plane-flags/).
 
 1. Verify quorum, capacity, node health, database backups and console access.
@@ -310,8 +310,9 @@ the directory again on [each upgrade](https://kubernetes.io/docs/setup/productio
 2. With the target kubeadm, review `kubeadm upgrade plan` and
    `kubeadm upgrade diff`. Dry-run `kubeadm upgrade apply` with the explicit
    target version, `--dry-run` and `--patches` pointing to a verified local
-   copy of the patch directory. Check all four targets in the rendered output.
-   Stop on missing or duplicated arguments. Keep the output private.
+   copy of the patch directory. Verify all three static Pod patches and, when
+   upgrading addons, the CoreDNS patch. Stop on missing or duplicated arguments.
+   Keep the output private.
 3. Use the same target and patches for the actual upgrade. Check API readiness,
    etcd health and renewed leases for both controllers. Confirm that CoreDNS
    and the Cilium operator retain worker affinity. Verify the new certificates
@@ -325,6 +326,44 @@ the directory again on [each upgrade](https://kubernetes.io/docs/setup/productio
    Drain for minor kubelet upgrades. Respect disruption budgets, local data
    and [writer placement](recovery.md#database-pod-stranded-on-an-unavailable-worker).
    Check each version, lease, package hold, workload and volume before moving on.
+
+The control-plane kubelet restart can recreate the static Pods again after a
+successful kubeadm upgrade. Check `/readyz`, etcd endpoint health, controller
+and scheduler lease renewal, API restart count and active workloads after the
+**last** restart. A version response can precede Service IP repair and RBAC
+bootstrap. During API downtime controllers may back off after losing a lease.
+Inspect their previous logs and confirm recovery after the election interval.
+
+### Staging the next worker maintenance window
+
+When only the control plane moves to a new minor, keep the worker APT sources,
+packages and holds intact. Use `--skip-phases=addon` in the preview and apply
+to defer CoreDNS and kube-proxy. Record their actual images separately. Use a
+client [within one minor](https://kubernetes.io/releases/version-skew-policy/)
+of the API, such as the matching kubectl on `yggdrasil`.
+
+Before a [worker drain](recovery.md#rolling-proxmox-restarts), preserve Prometheus
+history, Grafana state and Alertmanager data held in `emptyDir`. Plan the writer
+and Pomerium outage and verify the existing CNPG recovery clusters' owners.
+Drain one worker at a time, upgrade kubeadm, run `kubeadm upgrade node`, update
+the kubelet and kubectl, restore package holds and verify a new lease. Uncordon
+and check storage, workload placement and endpoints before proceeding. On the
+control plane, preview the deferred `kubeadm upgrade apply phase addon all` with
+`--dry-run` and the verified patch path. Apply and verify both addons including
+worker placement and per-node proxy readiness before the next minor.
+
+### Cilium configuration
+
+The [Helm values](../scripts/cilium-values.yaml) keep the VXLAN tunnel, IPv4
+cluster pool, kube-proxy, nonexclusive CNI and worker-only operator placement.
+Allow the bootstrap operator and CoreDNS replicas to schedule once workers join.
+Compare the installed release values before upgrading. Follow the [Cilium
+preflight](https://docs.cilium.io/en/stable/operations/upgrade/) on every active
+node, including the Envoy image. Check the policy validator, preserve the CA
+and Hubble credentials, and confirm the operator and each active agent and
+Envoy Pod use the rendered images. Run `cilium-dbg status --brief` in each
+active agent and check real service endpoints. Confirm free disk space and
+absence of node pressure after the image pulls.
 
 ## Intermittent GPU workers
 

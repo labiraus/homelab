@@ -96,6 +96,7 @@ working deployed credentials.
 | `homelab/documents-minio-credentials` | Legacy source `accessKey`, `secretKey` |
 | `data/cnpg-backup-s3` | Legacy CNPG source storage identity |
 | `velero/velero-minio-credentials` | Legacy Velero source identity |
+| `longhorn-system/longhorn-private-backup-20261228` | Private [Longhorn backup target](recovery.md#longhorn-and-nats-release-recovery). `AWS_ENDPOINTS`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for a dedicated MinIO service account with bucket listing and object access under `v1/` only |
 | `homelab/documents-s3-credentials` | Target SeaweedFS documents identity |
 | `data/cnpg-seaweedfs-s3` | Target CNPG identity |
 | `velero/velero-s3-credentials` | Target Velero identity |

@@ -1,0 +1,21 @@
+cni:
+  exclusive: false
+ipam:
+  mode: cluster-pool
+  operator:
+    clusterPoolIPv4MaskSize: 24
+    clusterPoolIPv4PodCIDRList:
+    - 10.244.0.0/16
+ipv6:
+  enabled: false
+kubeProxyReplacement: false
+routingMode: tunnel
+tunnelProtocol: vxlan
+operator:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: node-role.kubernetes.io/control-plane
+            operator: DoesNotExist
