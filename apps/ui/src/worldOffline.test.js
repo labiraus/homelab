@@ -9,6 +9,7 @@ import {
   worldRequest,
   candidateKey,
   candidateLibrary,
+  setPrivateSync,
   keepCandidate,
   writeRecovery,
   discardRecovery,
@@ -49,6 +50,36 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("Durable account-separated authoring", () => {
+  it("keeps private sync permission on one device and never queues sync requests", async () => {
+    const account = "author@example.test";
+    const name = candidateKey("/w", "thread", "result", {
+      revision: 4,
+      timeline: "main",
+    });
+    const read = async () => (await candidateLibrary("/w")).get(name);
+    await setPrivateSync(account, name, true);
+    expect((await read()).syncEnabled).toBe(true);
+    await expect(
+      worldRequest("/w/versions", { action: "list" }, { onlineOnly: true }, offline),
+    ).rejects.toThrow("Disconnected");
+    expect(await deviceQueue()).toEqual([]);
+    const backup = await exportDevice();
+    await bindDeviceAccount("other@example.test");
+    await enableOffline();
+    expect(await read()).toBeUndefined();
+    await expect(setPrivateSync(account, name, false)).rejects.toThrow(/Account/);
+    await bindDeviceAccount(account);
+    await enableOffline();
+    expect((await read()).syncEnabled).toBe(true);
+    await clearDevice();
+    await bindDeviceAccount(account);
+    await enableOffline();
+    await importDevice(backup);
+    expect(await read()).toBeUndefined();
+    lockDevice();
+    await expect(setPrivateSync(account, name, true)).rejects.toThrow(/Account/);
+  });
+
   it("isolates recovery slots from kept versions, queues, other tabs and accounts", async () => {
     const account = "author@example.test";
     const scope = { revision: 4, timeline: "main", at: "-9223372036854775808" };

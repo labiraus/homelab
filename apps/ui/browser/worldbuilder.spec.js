@@ -962,3 +962,76 @@ test("a timeline branch is reviewed before publication and retains its parent sn
     await context.close();
   }
 });
+
+test("private sync preserves concurrent versions and remembers deletion across devices", async ({ browser }) => {
+  const world = process.env.WORLDBUILDER_BROWSER_WORLD;
+  const thread = process.env.WORLDBUILDER_BROWSER_THREAD;
+  const baseURL = process.env.WORLDBUILDER_BROWSER_URL;
+  if (!world || !thread || !baseURL || new URL(baseURL).hostname !== "127.0.0.1")
+    throw Error("Use the disposable PostgreSQL browser harness.");
+  const contexts = [];
+  const writes = [];
+  async function device(actor) {
+    const context = await browser.newContext({
+      baseURL,
+      extraHTTPHeaders: { "Test-Actor": actor },
+      viewport: { width: 390, height: 720 },
+    });
+    contexts.push(context);
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== new URL(baseURL).origin) return route.abort();
+      if (route.request().method() === "POST") writes.push(url.pathname);
+      return route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(`/#/worlds/${world}/workspace?conversation=${thread}`);
+    const draft = page.getByRole("article", { name: "create response" });
+    await expect(draft).toContainText("Provisional character");
+    await page.getByRole("button", { name: "Authentication menu" }).first().click();
+    await page.getByText(/App and offline writing/).click();
+    await page.getByRole("button", { name: "Enable offline writing on this device" }).click();
+    await expect(page.getByRole("button", { name: "Sync saved work" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await draft.getByText("Device versions · 0").click();
+    return { page, draft, context };
+  }
+  async function keep(draft, label) {
+    await draft.getByLabel("Name", { exact: true }).fill(label);
+    await draft.getByRole("button", { name: "Keep version on this device" }).click();
+    await expect(draft).toContainText("Device versions · 1");
+  }
+  async function enable(draft, count) {
+    await draft.getByRole("button", { name: "Enable private sync for this answer" }).click();
+    await expect(draft).toContainText(`Private server versions · ${count}`);
+  }
+  try {
+    const a = await device("editor@example.test");
+    const b = await device("editor@example.test");
+    await keep(a.draft, "West Envoy");
+    await keep(b.draft, "East Envoy");
+    expect(writes).toEqual([]);
+    await enable(a.draft, 1);
+    await enable(b.draft, 2);
+    const group = b.draft.getByRole("region", { name: "Private version sync" });
+    const west = group.getByRole("article").filter({ hasText: "West Envoy" });
+    await west.getByRole("button", { name: "Restore private version" }).click();
+    await expect(b.draft.getByLabel("Name", { exact: true })).toHaveValue("West Envoy");
+    const stranger = await device("reviewer@example.test");
+    await enable(stranger.draft, 0);
+    await expect(stranger.draft).not.toContainText("West Envoy");
+    b.page.once("dialog", (dialog) => dialog.accept());
+    await west.getByRole("button", { name: "Delete server version" }).click();
+    await expect(group).toContainText("Private server versions · 1");
+    await a.page.reload();
+    await a.draft.getByText("Device versions · 1").click();
+    const remote = a.draft.getByRole("region", { name: "Private version sync" });
+    await expect(remote).toContainText("Private server versions · 1");
+    await expect(remote).toContainText("East Envoy");
+    await expect(remote).not.toContainText("West Envoy");
+    await expect(a.draft).toContainText("West Envoy");
+    expect(writes.every((path) => path.endsWith("/versions"))).toBe(true);
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+});

@@ -86,7 +86,9 @@ func (s *Store) acquireWorld(ctx context.Context, world, actor string, preview b
 		return nil, err
 	}
 	sc.superuser = authority != nil
-	err = tx.QueryRow(ctx, `SELECT role FROM worldbuilder.member WHERE world_id=$1 AND principal=$2`, world, actor).Scan(&sc.role)
+	var privateDrafts bool
+	err = tx.QueryRow(ctx, `SELECT role, EXISTS(SELECT FROM worldbuilder.schema_version WHERE version=11)
+        FROM worldbuilder.member WHERE world_id=$1 AND principal=$2`, world, actor).Scan(&sc.role, &privateDrafts)
 	if errors.Is(err, pgx.ErrNoRows) && sc.superuser {
 		sc.role = "author"
 		err = nil
@@ -101,6 +103,7 @@ func (s *Store) acquireWorld(ctx context.Context, world, actor string, preview b
 	sc.world.Superuser = sc.superuser
 	sc.world.SemanticSearch = s.Vector != nil && s.Budget != nil
 	sc.world.Capabilities = map[string]bool{"establishedAccounts": true, "conversations": true, "conversationText": true, "reasonReferences": true, "guides": true, "sandbox": true, "offlineDrafts": true, "suggest": true, "changePreview": true, "author": sc.can("author"), "administer": sc.can("author"), "configurePublication": sc.superuser}
+	sc.world.Capabilities["privateDrafts"] = privateDrafts
 	locked = true
 	return sc, nil
 }

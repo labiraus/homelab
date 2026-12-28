@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import WorldPrivateDrafts from "./WorldPrivateDrafts.jsx";
 import {
   candidateLibrary,
   deviceActor,
@@ -105,6 +106,8 @@ export default function WorldCandidateVersions({
   account,
   name,
   original,
+  sync,
+  syncEnabled = false,
   versions = [],
   recoveries = [],
   proposals = [],
@@ -203,6 +206,17 @@ export default function WorldCandidateVersions({
       )}
       <details>
         <summary>Device versions · {versions.length}</summary>
+        {sync && (
+          <WorldPrivateDrafts
+            {...sync}
+            account={account}
+            name={name}
+            enabled={syncEnabled}
+            versions={versions}
+            disabled={disabled || saving}
+            onRestore={onRestore}
+          />
+        )}
         <p className="wb-muted">
           To move one version, export it and open this same answer on your other
           device. The file contains your account, edits and reason in plain

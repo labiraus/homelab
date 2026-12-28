@@ -1,7 +1,7 @@
 # Worldbuilder API and domain contracts
 
 This guide describes the checked-in Go/SQL/processor contracts. Current enabled
-external and generation-worker binaries require schema **10**; apply numbered
+external and generation-worker binaries accept schema **10 or 11**. Apply numbered
 migrations and dedicated grants explicitly. No startup hook migrates production.
 [SQL inventory](../../sql/worldbuilder/README.md) owns migration details,
 [operations](../operations.md) owns activation, and [status](../status.md) owns
@@ -178,7 +178,7 @@ The delegation body is capped at 1 MiB, proxy response at 2 MiB, proxy timeout a
 
 ## Durable inference allowances and provenance
 
-Current binaries require schema 10. `WORLDBUILDER_AI_ACCOUNTING=proxy` requires a configured `WORLDBUILDER_AI_PROFILE` and `WORLDBUILDER_AI_PROFILE_REVISION`, zero daily request/monetary allocations, USD and one or two concurrent requests. The default activation profile is `local-default`. Local attempts have explicit zero cost and no daily quota. The independent inference proxy centrally enforces the shared $100 UTC-month cloud ceiling across applications, with no automatic paid fallback. Configuration, credentials and rollout are documented in [inference operations](../inference.md).
+Current binaries accept schema 10 or 11. `WORLDBUILDER_AI_ACCOUNTING=proxy` requires a configured `WORLDBUILDER_AI_PROFILE` and `WORLDBUILDER_AI_PROFILE_REVISION`, zero daily request/monetary allocations, USD and one or two concurrent requests. The default activation profile is `local-default`. Local attempts have explicit zero cost and no daily quota. The independent inference proxy centrally enforces the shared $100 UTC-month cloud ceiling across applications, with no automatic paid fallback. Configuration, credentials and rollout are documented in [inference operations](../inference.md).
 
 Reasoning accepts up to 16 published record IDs in `references`. Every ID must be visible at the requested revision, timeline and exact time. Required evidence must fit the context budget. The API releases the world lock before calling the model. Completion reacquires it and rechecks membership, archive state, proposal revision and private story ownership/version as applicable.
 
@@ -204,7 +204,7 @@ Session creation accepts optional `definitionId` and must match that private def
 
 Each part rechecks active identity, current membership, archive state and story version, selects authorised pinned evidence, independently reserves inference allowance and validates output through the existing reasoning path. Completed results retain trusted `provenance.generationId/generationPart`, original revision and story version. Inspecting or saving a candidate never silently updates those versions. Previous narrative parts are bounded untrusted context, not canonical evidence. A queued story result does not save a turn automatically.
 
-`WORLDBUILDER_JOBS_ENABLED` is false by default in external and orchestrator. External also requires AI configuration, explicit allowance and current schema 10. The worker authenticates using a dedicated `WORLDBUILDER_JOB_TOKEN` (minimum 32 bytes) and verified distinct mesh principal. Only the fixed `POST /api/worldbuilder-jobs/run` accepts `{worldId,jobId}`; human headers cannot invoke it. Orchestrator receives no prompts, AI token or canon-write credential. `worldbuilder-generation` JetStream / `worldbuilder.generation.requested` carries IDs and schema version, uses a transactional outbox/stable message ID, and durable consumer `worldbuilder-generation-v1` acknowledges only terminal jobs. Each request performs at most one part; pending work is negatively acknowledged for continuation.
+`WORLDBUILDER_JOBS_ENABLED` is false by default in external and orchestrator. External also requires AI configuration, explicit allowance and schema 10 or 11. The worker authenticates using a dedicated `WORLDBUILDER_JOB_TOKEN` (minimum 32 bytes) and verified distinct mesh principal. Only the fixed `POST /api/worldbuilder-jobs/run` accepts `{worldId,jobId}`; human headers cannot invoke it. Orchestrator receives no prompts, AI token or canon-write credential. `worldbuilder-generation` JetStream / `worldbuilder.generation.requested` carries IDs and schema version, uses a transactional outbox/stable message ID, and durable consumer `worldbuilder-generation-v1` acknowledges only terminal jobs. Each request performs at most one part; pending work is negatively acknowledged for continuation.
 
 A claim expires after 90 seconds. With no ledger reservation for its next part, recovery can safely queue that unstarted part again. With a reservation, expired work becomes `uncertain` and is never inferred again automatically. Failures/cancellations preserve completed parts and charged allowances. The user must inspect them before intentionally creating a new request ID. A lost database commit acknowledgement is resolved against actual checkpoint state before broker acknowledgement. Seven-day broker retention is not permanent dispatch storage; PostgreSQL jobs/outbox remain recovery authority. See [broker and generation recovery](../recovery.md#broker-and-generation-recovery).
 
@@ -310,6 +310,28 @@ shape, references, privacy, concurrency and established accounts remain enforced
 Publishing Sandbox outcomes uses ordinary validation and explicit reconciliation.
 Reasoning accepts exact signed-int64 `at`; numeric and quoted wire forms preserve
 identity. Generation and story pins are never substituted with refreshed versions.
+
+### Private kept versions
+
+`POST /:world/conversations/:id/messages/:message/versions` requires
+`privateDrafts` (schema 11 and direct membership). The message must be a
+completed shared `canon_proposal`. Every request supplies the authenticated
+`account` and the thread's original `timeline`, `revision` and optional exact
+`at`. The server scopes rows to that actor, world, thread and message.
+Administrator privileges alone grant no access. Membership removal stops
+subsequent reads and writes without removing retained versions.
+
+* `action: list` returns `{items:[{id,version}],more}` in ID order, including
+  null versions for deletions. Use `limit` (up to 10) and `offset`.
+* `action: keep` takes a fresh UUIDv4 `id` and a `version` containing
+  `createdAt` in epoch milliseconds, `reason` and 1–100 draft operations.
+  Retrying identical content is safe. Conflicts return 409. Keep independent
+  edits under independent IDs. Drafts still need ordinary proposal validation.
+* `action: delete` takes the ID. Erasure is idempotent and a subsequent keep
+  for an erased ID returns 410. The live payload is cleared. The key remains.
+
+Private versions never enter shared messages, activity, search, MCP, inference
+or proposal delivery. See [device behavior](experience.md#private-version-sync).
 
 ## Calendar configuration
 

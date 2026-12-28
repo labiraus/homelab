@@ -276,8 +276,28 @@ broader backup that includes queued work. Keep those files private too.
 Sign-out locks browser copies. Clearing local data removes them. Neither action
 can revoke downloaded files. Use files from your own trusted devices only.
 
-Automatic cross-device history and shared proposal links remain open. The
-six journeys below define acceptance.
+### Private version sync
+
+With offline writing enabled, open **Device versions** on a saved proposal
+answer. Choose **Enable private sync for this answer** on each device where
+you want it. This sends existing and future kept versions for that answer.
+The choice is specific to this account and browser. Importing a backup does
+not grant consent. Automatic recovery copies, proposal receipts and private
+play stay out of sync.
+
+Open the same answer or choose **Refresh private versions** to see your
+versions on another device. The app also checks when the window regains focus
+or connectivity returns. Concurrent edits remain separate. **Restore private
+version** brings the edits into the working copy for review. Save a proposal
+separately to submit anything. If the same identifier has different edits,
+keep a new version to give those edits their own identifier.
+
+Only the author can access a server copy, and only with current world
+membership. **Turn off private sync** stops further sync here. Server copies
+remain until you choose **Delete server version**. Deletion removes the live
+text and leaves an identifier to prevent an offline retry from recreating it.
+Older backups, local copies and exported files can still contain the text.
+Clearing this device also clears its sync choices.
 
 ## Behavioral acceptance journeys
 

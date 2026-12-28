@@ -30,6 +30,7 @@ Discover applicable instruction files with `rg --files --hidden -g AGENTS.md`.
 - Keep generated PostgreSQL credentials out of the checkout. `make postgres` uses session credentials, and `make refresh-postgres-env` writes a [private Bash cache](docs/secrets.md#generated-local-secrets).
 - Before disposable database/controller/storage work, read [testing](docs/testing.md) and its transport/ownership safeguards. Never redirect offline fixtures to production. Passing skipped/preflight checks is not integration acceptance.
 - CNPG 1.30 changed the conflicting-bootstrap webhook message. The backup fixture must require a failed request identifying `spec.bootstrap` and the tested conflict, then separately prove webhook outage refusal and recovery.
+- In CNPG-I restore tests, require a nonzero full-recovery exit and an explicit S3 credential error in that same Pod. The plugin sidecar can report the denial and then exit cleanly.
 - Isolated CNPG restores under Cilium may need explicit `kube-apiserver` entity egress; an API-address `ipBlock` alone can still time out. Keep restore isolation and use the scoped procedure in `docs/recovery.md`.
 - When evolving canon, update backup seed and physical restore table inventory alongside the API harness; preserve full-table/security checksums and restored ledger/sequence checks.
 - Use fail-fast dependent recovery commands (`set -euo pipefail`) or inspect each step separately. Use the prepared Python environment for PyYAML/boto3 scripts.

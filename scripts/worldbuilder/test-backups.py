@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 
 import yaml
 
@@ -19,12 +20,17 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 NAMESPACE = 'fixture-postgres'
 CHART_VERSION = '0.29.2'
+PLUGIN = 'barman-cloud.cloudnative-pg.io'
+CERT_MANAGER = ('cert-manager/cert-manager', 'v1.22.0', 'cert-manager.yaml',
+                '31988d40b809e2a07393c3fbcb954601bc262fb50e2c6bfb394f8acf57a348fd')
+BARMAN = ('cloudnative-pg/plugin-barman-cloud', 'v0.16.0', 'manifest.yaml',
+          'aee614683892dd4b44ff9f7afaca55254f1c28de17abbaa0552bf2e1228f7155')
 PORTS = {'offline-source': 30432, 'offline-latest': 30433, 'offline-pitr': 30434}
 TABLES = ('world', 'member', 'revision', 'record', 'record_identity', 'change_set',
           'change_review', 'audit', 'outbox', 'story_session', 'story_turn', 'story_outcome',
           # Full row checksums include schema-10 profile pins and zero-cost attempts.
           'story_definition', 'generation_job', 'generation_outbox', 'inference_attempt', 'schema_version', 'superuser', 'account_audit',
-          'established_account', 'conversation', 'conversation_message')
+          'established_account', 'conversation', 'conversation_message', 'private_draft')
 
 
 def module(name):
@@ -208,7 +214,65 @@ def install(f, schemas, storage):
     return cluster, password
 
 
-def restore_spec(source, name, backup_id, denied=False, pitr=False):
+def install_release(f, release):
+    repo, version, filename, sha = release
+    url = f'https://github.com/{repo}/releases/download/{version}/{filename}'
+    with urllib.request.urlopen(url, timeout=60) as response:
+        data = response.read(4 * 1024**2)
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise ValueError(f'Unexpected manifest for {repo} {version}')
+    # Let kubectl parse the upstream manifests without retyping schema literals.
+    f.kubectl('apply', '--server-side', '-f', '-', data=data)
+
+
+def install_plugin(f):
+    install_release(f, CERT_MANAGER)
+    for name in ('cert-manager', 'cert-manager-cainjector', 'cert-manager-webhook'):
+        f.kubectl('-n', 'cert-manager', 'rollout', 'status', 'deployment/' + name, '--timeout=240s')
+    issuer = {'apiVersion': 'cert-manager.io/v1', 'kind': 'Issuer',
+              'metadata': {'namespace': 'cnpg-system', 'name': 'probe'}, 'spec': {'selfSigned': {}}}
+    common.wait_for('cert-manager admits an issuer', lambda: not f.kubectl(
+        'create', '--dry-run=server', '-f', '-', data=json.dumps(issuer).encode(), check=False)[0])
+    install_release(f, BARMAN)
+    f.kubectl('wait', 'crd/objectstores.barmancloud.cnpg.io', '--for=condition=Established', '--timeout=60s')
+    f.kubectl('-n', 'cnpg-system', 'rollout', 'status', 'deployment/barman-cloud', '--timeout=240s')
+
+
+def object_store(source, denied=False):
+    backup = source['spec']['backup']
+    config = copy.deepcopy(backup['barmanObjectStore'])
+    assert config['destinationPath'] == 's3://cnpg-backups/drill'
+    assert not config.pop('serverName', None)
+    if denied:
+        for ref in config['s3Credentials'].values(): ref['name'] = 'fixture-denied'
+    spec = {'configuration': config}
+    if 'retentionPolicy' in backup: spec['retentionPolicy'] = backup['retentionPolicy']
+    return {'apiVersion': 'barmancloud.cnpg.io/v1', 'kind': 'ObjectStore',
+            'metadata': {'name': 'denied' if denied else 'archive', 'namespace': NAMESPACE}, 'spec': spec}
+
+
+def migrate_archiver(f, source):
+    f.apply([object_store(source), object_store(source, denied=True)])
+    def primary():
+        return json.loads(f.kubectl('-n', NAMESPACE, 'get', 'pods', '-l',
+                                   'cnpg.io/cluster=offline-source', '-o', 'json'))['items']
+    old, = primary()
+    writer = {'name': PLUGIN, 'isWALArchiver': True, 'parameters': {'barmanObjectName': 'archive'}}
+    f.kubectl('-n', NAMESPACE, 'patch', 'cluster/offline-source', '--type=merge', '-p',
+              json.dumps({'spec': {'backup': None, 'plugins': [writer]}}))
+    def rolled():
+        pods = primary()
+        if len(pods) != 1 or pods[0]['metadata']['uid'] == old['metadata']['uid']: return False
+        pod = pods[0]
+        containers = pod['spec']['containers'] + pod['spec'].get('initContainers', [])
+        return (any('plugin-barman-cloud' in c['image'] for c in containers)
+                and any(c['type'] == 'Ready' and c['status'] == 'True'
+                        for c in pod.get('status', {}).get('conditions', [])))
+    common.wait_for('new Ready database Pod includes the Barman sidecar', rolled, 300)
+    f.kubectl('-n', NAMESPACE, 'wait', 'cluster/offline-source', '--for=condition=Ready', '--timeout=120s')
+
+
+def restore_spec(source, name, backup_id, denied=False, pitr=False, plugin=False):
     result = copy.deepcopy(source); result['metadata']['name'] = name
     result['spec'].pop('backup')
     store = copy.deepcopy(source['spec']['backup']['barmanObjectStore'])
@@ -216,12 +280,34 @@ def restore_spec(source, name, backup_id, denied=False, pitr=False):
     if denied:
         for ref in store['s3Credentials'].values(): ref['name'] = 'fixture-denied'
     result['spec']['externalClusters'] = [{'name': 'source-archive', 'barmanObjectStore': store}]
+    if plugin:
+        result['spec']['externalClusters'] = [{'name': 'source-archive', 'plugin': {
+            'name': PLUGIN, 'parameters': {'barmanObjectName': 'denied' if denied else 'archive',
+                                          'serverName': 'offline-source'}}}]
     result['spec']['bootstrap'] = {'recovery': {'source': 'source-archive', 'recoveryTarget': {'backupID': backup_id}}}
     if pitr: result['spec']['bootstrap']['recovery']['recoveryTarget']['targetName'] = 'offline-safe-point'
     return result
 
 
-def recovery(f, source, password):
+def base_backup(f, name, plugin=False):
+    spec = {'method': 'barmanObjectStore', 'cluster': {'name': 'offline-source'}}
+    if plugin:
+        spec.update(method='plugin', pluginConfiguration={'name': PLUGIN})
+    f.apply([{'apiVersion': 'postgresql.cnpg.io/v1', 'kind': 'Backup',
+              'metadata': {'name': name, 'namespace': NAMESPACE}, 'spec': spec}])
+    def backup():
+        status = json.loads(f.kubectl('-n', NAMESPACE, 'get', 'backup/' + name, '-o', 'json')).get('status', {})
+        if status.get('phase') == 'failed': raise RuntimeError(name + ' failed')
+        return status
+    common.wait_for(name + ' completed on external SeaweedFS', lambda: backup().get('phase') == 'completed', 300)
+    return backup()['backupId']
+
+
+def credential_refused(output):
+    return bool(re.search(r'\b(?:AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch)\b|\b403 Forbidden\b', output))
+
+
+def recovery(f, source, password, plugin=False):
     db = Database(f, 'offline-source', password)
     postgres_version = db.sql('SELECT version()')
     assert db.sql("SELECT extversion FROM pg_extension WHERE extname='vector'")
@@ -237,12 +323,12 @@ def recovery(f, source, password):
     assert len(security['roles']) == 2 and security['triggers']
     assert {s['name'] for s in security['schema']} == {'worldbuilder', 'auth'}
     assert all(s['acl'] for s in security['schema'])
-    f.apply([{'apiVersion': 'postgresql.cnpg.io/v1', 'kind': 'Backup',
-        'metadata': {'name': 'offline-base', 'namespace': NAMESPACE},
-        'spec': {'method': 'barmanObjectStore', 'cluster': {'name': 'offline-source'}}}])
-    def backup(): return json.loads(f.kubectl('-n', NAMESPACE, 'get', 'backup/offline-base', '-o', 'json')).get('status', {})
-    common.wait_for('real CNPG base backup completed on external SeaweedFS', lambda: backup().get('phase') == 'completed', 300)
-    backup_id = backup()['backupId']
+    legacy_id = backup_id = base_backup(f, 'offline-base')
+    if plugin:
+        migrate_archiver(f, source)
+        assert db.fingerprint() == initial and db.security() == security
+        backup_id = base_backup(f, 'offline-plugin', plugin=True)
+        assert backup_id and backup_id != legacy_id
     db.sql("UPDATE worldbuilder.world SET name='After base backup'; INSERT INTO worldbuilder.audit(world_id,actor,action,resource) SELECT id,'fixture','after-base','fixture' FROM worldbuilder.world;")
     before_target = db.fingerprint()
     db.sql("SELECT pg_create_restore_point('offline-safe-point');")
@@ -255,7 +341,7 @@ def recovery(f, source, password):
     f.kubectl('-n', NAMESPACE, 'delete', 'pvc', '-l', 'cnpg.io/cluster=offline-source', '--wait=true', '--timeout=120s')
     assert not json.loads(f.kubectl('-n', NAMESPACE, 'get', 'pods,pvc', '-l', 'cnpg.io/cluster=offline-source', '-o', 'json'))['items']
     print('PASS: source database Pods and PVCs are absent before recovery', flush=True)
-    f.apply([restore_spec(source, 'offline-denied', backup_id, denied=True)])
+    f.apply([restore_spec(source, 'offline-denied', backup_id, denied=True, plugin=plugin)])
     def denied():
         state = json.loads(f.kubectl('-n', NAMESPACE, 'get', 'cluster/offline-denied', '-o', 'json'))
         assert not any(c['type'] == 'Ready' and c['status'] == 'True' for c in state.get('status', {}).get('conditions', []))
@@ -264,20 +350,30 @@ def recovery(f, source, password):
             for item in pod.get('status', {}).get('containerStatuses', []) + pod.get('status', {}).get('initContainerStatuses', []):
                 terminated = item.get('state', {}).get('terminated') or item.get('lastState', {}).get('terminated')
                 if terminated and terminated['exitCode']:
-                    _, out, err = f.kubectl('-n', NAMESPACE, 'logs', pod['metadata']['name'], '-c', item['name'], '--tail=80', check=False)
-                    if re.search('AccessDenied|Forbidden|403|InvalidAccessKeyId|SignatureDoesNotMatch', out + err): return True
+                    if plugin and item['name'] != 'full-recovery': continue
+                    # CNPG-I reports the failed RPC in full-recovery. Its
+                    # sidecar can exit cleanly after logging the S3 refusal.
+                    container = 'plugin-barman-cloud' if plugin else item['name']
+                    code, out, _ = f.kubectl('-n', NAMESPACE, 'logs', pod['metadata']['name'], '-c', container, '--tail=80', check=False)
+                    if code == 0 and credential_refused(out): return True
         return False
     common.wait_for('invalid S3 credentials refuse restore without a Ready database', denied, 180)
     f.kubectl('-n', NAMESPACE, 'delete', 'cluster/offline-denied', '--wait=true')
     results = {}
     for name, expected in [('offline-latest', latest), ('offline-pitr', before_target)]:
-        f.apply([restore_spec(source, name, backup_id, pitr=name == 'offline-pitr')])
+        # Named recovery must follow WAL across the migration from the old base.
+        pitr = name == 'offline-pitr'
+        f.apply([restore_spec(source, name, legacy_id if pitr else backup_id, pitr=pitr, plugin=plugin)])
         f.kubectl('-n', NAMESPACE, 'wait', 'cluster/' + name, '--for=condition=Ready', '--timeout=360s', timeout=390)
         restored = Database(f, name, password)
         assert restored.sql('SELECT pg_is_in_recovery()') == 'f'
         actual = restored.fingerprint()
         assert actual == expected, (name, actual, expected)
         assert restored.security() == security, name + ' security/catalog state differs'
+        code, _, error = restored.sql("SET ROLE worldbuilder_relay; SELECT payload FROM worldbuilder.private_draft", check=False)
+        assert code and 'permission denied' in error
+        code, _, error = restored.sql("SET ROLE worldbuilder_external; UPDATE worldbuilder.private_draft SET payload='{}'", check=False)
+        assert code and 'only allow erasure' in error
         code, _, error = restored.sql('UPDATE worldbuilder.revision SET actor=actor', check=False)
         assert code and 'immutable' in error
         code, _, error = restored.sql("SET ROLE worldbuilder_relay; UPDATE worldbuilder.world SET name='forbidden'", check=False)
@@ -311,18 +407,22 @@ def recovery(f, source, password):
         'postgresVersion': postgres_version, 'observedImageIDs': images,
         'seedSHA256': hashlib.sha256((HERE / 'backup-seed.sql').read_bytes()).hexdigest(),
         'securitySHA256': hashlib.sha256(json.dumps(security, sort_keys=True).encode()).hexdigest(),
-        'backupID': backup_id, 'results': results, 'sourceRemoved': True, 'invalidCredentialsRefused': True,
+        'backupID': backup_id, 'pitrBackupID': legacy_id, 'pluginMigration': plugin,
+        'results': results, 'sourceRemoved': True, 'invalidCredentialsRefused': True,
         'exclusions': ['production data/migration', 'Longhorn or hardware failure', 'Velero', 'mesh enforcement']}, indent=2) + '\n')
 
 
 def main():
-    if len(sys.argv) != 3: raise SystemExit('Usage: test-backups.py OUTPUT_DIRECTORY PUBLIC_SCHEMA_DIRECTORY')
+    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--migrate-barman']):
+        raise SystemExit('Usage: test-backups.py OUTPUT_DIRECTORY PUBLIC_SCHEMA_DIRECTORY [--migrate-barman]')
+    plugin = len(sys.argv) == 4
     f = common.Fixture(sys.argv[1], ports=PORTS.values())
     storage = Storage(f)
     try:
         f.create(); storage.create()
         source, password = install(f, sys.argv[2], storage)
-        recovery(f, source, password)
+        if plugin: install_plugin(f)
+        recovery(f, source, password, plugin)
     finally:
         try:
             for name, args in [('pods', ['get', 'pods', '-A', '-o', 'wide']),

@@ -1,8 +1,8 @@
 # Status and evidence
 
-**28 December 2026 · Worldbuilder progress.** A writer can transfer one kept
-draft to another browser, apply relationship filters suggested by the question
-and preview changes alongside another reader. Next, [verify recovery on real
+**28 December 2026 · Worldbuilder progress.** The latest source adds
+[private sync for kept versions](worldbuilder/experience.md#private-version-sync)
+to device recovery, file transfer and reviewed document excerpts. Next, [verify recovery on real
 devices](#work-that-can-proceed-without-cluster-access) and check the deployed
 journeys with separate accounts.
 
@@ -36,9 +36,9 @@ a published artifact and a working deployment answer different questions.
 
 | Plan | What exists | What remains open |
 | --- | --- | --- |
-| M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–010 and dedicated roles](../sql/worldbuilder/README.md). The schema 10 restore passed table and privilege checks. | Inventory any external Cassandra consumers before considering retirement. |
+| M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–011 and dedicated roles](../sql/worldbuilder/README.md). Schema 10 passed production restore checks. Schema 11 adds private versions. | Inventory any external Cassandra consumers before considering retirement. |
 | M2–3 · Canon and governance | [Typed records](../apps/external/worldbuilder/domain.go), exact fictional time, calendars, reviewed snapshot branches and immutable accounts. [Publication](../apps/external/worldbuilder/store.go) validates and commits the revision, projection, audit and outbox atomically. | Exercise the current Author/Reader and Administrator policy with distinct people. Older operator self-review predates this policy. |
-| M4 · Workspace and editor | Manual editing, history, [draft previews](worldbuilder/api.md#draft-comparison), review and search work without AI. Shared threads retain final answers. [Device storage](worldbuilder/experience.md#device-lifecycle) can retain working versions, graph selections and proposal receipts. | Opted-in device recovery covers applied proposal edits on saved answers. Unapplied fields, temporary results, automatic cross-device sync and real phone testing remain open. |
+| M4 · Workspace and editor | Manual editing, history, [draft previews](worldbuilder/api.md#draft-comparison), review and search work without AI. Shared threads retain final answers. [Device storage](worldbuilder/experience.md#device-lifecycle) can retain working versions, graph selections and proposal receipts. | Opted-in device recovery covers applied proposal edits on saved answers. Per-answer private sync requires schema 11. Unapplied fields, temporary results and real phone testing remain open. |
 | M5 · Reasoning, retrieval and MCP | [Five reasoning workflows](../apps/processor/src/worldbuilder.ts), lexical canon reads, [index reconstruction](testing.md#canon-index-fixture) and signed [MCP delegation](worldbuilder/api.md#scoped-mcp-delegation) for reads and drafts. The [Go SDK](mcp.md#protocol-and-discovery) serves MCP 2026-07-28 alongside the earlier protocols. | Verify native consent and scoped calls with the actual client, deployed index recovery and human-scored model quality. Canon semantic ranking and the independent inference proxy are opt-in. |
 | M6–7 · Stories and outcomes | Private pinned sessions, versioned turns and [durable jobs](worldbuilder/api.md#durable-creative-generations). [Browser tests](../apps/ui/browser/worldbuilder.spec.js) cover resume, reconciliation, two independent approvals, publication and scoped search, plus branch origin. | Repeat with actual users and model output. Verify long-running continuity, privacy and the published outcome in the recovered deployment. |
 | M8 · Recovery and cutover | Restore, mesh, monitoring and [versioned storage migration](storage.md) have disposable tests and an isolated recovery of the 28 December production backup. Application and backup defaults retain MinIO. | Production resilience, SeaweedFS cutover and off-host recovery remain open. Source data and rollback paths stay intact. |
@@ -54,7 +54,7 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
 | --- | --- | --- |
 | 1 and 4 · Ask and explore | [Focused relationship answers](worldbuilder/api.md#scoped-connection-traversal) work beyond the 500-record overview. Users can filter by direction, predicate and entity type, inspect evidence, return from Explore or keep a view on the device. | English cues and the first four citations suggest the focus. Active and passive English questions covering five verbs offer a filter for a unique match. Ambiguous choices and other predicates stay manual. |
 | 3 · Propose a consequential change | [Preview consequences](worldbuilder/api.md#draft-comparison) shows changed fields, linked records, stale revisions, rule violations and edits outside the requested scope before saving. Saving with a complete preview open in the conversation checks the saved diff against it. | Links flag records worth checking. They cannot establish unwritten narrative consequences. |
-| 2 and 6 · Create and recover | On a saved result, users who enable offline writing can recover applied edits, keep versions, [transfer one draft](worldbuilder/experience.md#moving-a-draft-between-devices), restore working edits and follow a synced proposal receipt. Lost acknowledgements reuse the original ID and payload. | Device copies are account-bound. Dismissing the receipt removes its link. There is no automatic cross-device history. |
+| 2 and 6 · Create and recover | On a saved result, users who enable offline writing can recover applied edits, keep versions, [transfer one draft](worldbuilder/experience.md#moving-a-draft-between-devices), restore working edits and follow a synced proposal receipt. Lost acknowledgements reuse the original ID and payload. | Device copies are account-bound. Dismissing the receipt removes its link. Opt-in sync covers kept versions only. |
 | 5 · Play and propose outcomes | Private versioned sessions, reconciliation and independent review have API browser coverage. | Real model continuity, multi-user privacy and production acceptance remain open. |
 
 **Next product work**
@@ -67,9 +67,9 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
    two devices. Copy just one version, check its exact dates and verify that
    neither private play nor a delivery request moved with it. Revoke access
    and check that the server refuses a save. Downloaded files remain personal
-   copies. Automatic sync and shared history need a separate decision about
-   retention, revocation, proposal links and conflicts. If that adds tables,
-   update migrations, backup seeds, checksums and physical restore inventory.
+   copies. Then enable private sync on both devices. Keep competing edits,
+   remove a server version, reconnect the other device and check it stays
+   deleted. Verify server refusal after membership removal.
 3. **Score real questions.** Use the [private Ashfall worksheet](../evals/worldbuilder/README.md#prepare-and-summarize-a-private-review)
    to compare what the model cites with the graph's published relationships.
    Track incorrect filter suggestions separately from manual selection.
@@ -122,7 +122,7 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
 | Product | Once authenticated service and the local model are available, [score real answers and stories](../evals/worldbuilder/README.md) for support, uncertainty and continuity. Can the model distinguish Aldric’s reported burial from the succession vote and explain why both merit review? Measure deployed response times and lock contention at realistic concurrency. |
 | Operations | Check certificate rotation and sustained backup success. Restore Prometheus scrape coverage, provision persistent monitoring storage and verify retained samples. Establish trusted kubelet serving certificates for the resource Metrics API. Deploy and test Velero recovery. Exercise power-loss recovery. Establish ownership before cleaning up old recovery clones or PVCs. |
 | Inference and search | Test the [local proxy](inference.md), persistent cache, rollback and alerts. Its local profile has no monetary or daily quota. Verify semantic route, model profile, index rebuild and real corpus quality separately from document embeddings. Keep paid routing off pending AWS access, allowance, EU pricing, certificate renewal/revocation, ledger recovery and both model suites under the shared $100 UTC-month cap. Never fall back to paid inference. |
-| Storage and Minecraft | Resolve power and memory limits on `svartalfheim` before bulk writes. Test [profile reconstruction](#minecraft-storage-offload-attempt) before switching worlds. Preserve the damaged archive. For [SeaweedFS 4.51](storage.md#ordered-migration-gates), freeze writers and expiry throughout final reference export, all-version copy and map verification. Prove historical reads, coordinated Flux cutover, new target-backed restores and off-host metadata and volume backups. There is no live tail sync. |
+| Storage and Minecraft | Resolve power and memory limits on `svartalfheim` before bulk writes. Restore and verify the selected profile before switching worlds. One [reconstruction](#minecraft-storage-offload-attempt) passed. Preserve the damaged archive. For [SeaweedFS 4.51](storage.md#ordered-migration-gates), freeze writers and expiry throughout final reference export, all-version copy and map verification. Prove historical reads, coordinated Flux cutover, new target-backed restores and off-host metadata and volume backups. There is no live tail sync. |
 | Documents and legacy systems | Preserve authenticated document delivery and verify retrieval with the private gold set. Check [reviewed document import](documents.md#proposing-a-source-from-a-document) with a real private document and separate accounts. PDF/OCR and Office extraction are later extensions. Any external Cassandra retirement requires verified export, restore and separate authorization. |
 
 ## Retained acceptance ledger
@@ -132,6 +132,7 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
+| 28 Dec 2026 private sync | Local Go tests and disposable PostgreSQL 16.15 passed migration 011 reruns, populated upgrade, downgrade refusal and logical recovery of 23 Worldbuilder tables plus auth. Real API Chromium kept separate edits from two browser contexts, checked another account and verified deletion after reload. API tests covered retry, conflicts, exact time and refusal after membership removal. Production activation and real phones require separate checks. |
 | 28 Dec 2026 document proposal | The production UI build, 129 component tests, 54 workspace cases, 12 PWA cases and disposable API browser suite passed. At 320px tested keyboard selection, access denial, oversize and HTML refusal, altered text and explicit saving. With synthetic document bytes and real disposable PostgreSQL, verified the proposed passage and digest, exclusion of the private note and key, two independent approvals and a published source at revision 2. |
 | 28 Dec 2026 legacy inventory | Found no Cassandra references in applications, Helm or Ansible. No matching names, container images or environment variable names were found among the checked Kubernetes controllers and Services. External consumers remain unknown. No data or deployment was removed. |
 | 28 Dec 2026 working draft recovery | The production UI build, 129 component tests, 53 workspace browser cases, 12 PWA cases and disposable PostgreSQL/API browser suite passed locally. At 390px, Chromium restored unkept edits and the proposal reason by keyboard, retained two explicit versions and recovered a lost acknowledgement with one proposal and no repeated inference. Separate account, exact date, stale deletion, quota and full backup checks passed. Real devices and live sign-in are separate gates. |
@@ -193,7 +194,7 @@ evidence covers only the indicated artifacts and revisions.
 | 12 Oct canon semantic | `ef1e9fc` passed complete app/platform source publication; `5419134` passed [real index platform 38191883197](https://github.com/labiraus/homelab/actions/runs/38191883197). A pinned CPU-model smoke ranked four expected paraphrase matches first. Synthetic-index and small real-model tests do not prove production quality or activation. |
 | 11–12 Oct mesh | `721a312`: [platform 38190854271](https://github.com/labiraus/homelab/actions/runs/38190854271), external `38190854678`, orchestrator `38190854531` passed. Actual Cilium/Istio fixture and owned cleanup; physical estate parity remains separate. |
 | 11 Oct storage tooling | `28cd70d` / `70dca55`: [38185792059](https://github.com/labiraus/homelab/actions/runs/38185792059) / [38186045068](https://github.com/labiraus/homelab/actions/runs/38186045068), actual Go/Node clients, explicit MinIO dialect and coverage cases. Ordering `626c905`: `38139117870`; multipart `904cc45`: `38138008247`; reference coverage `c0fda1b`: `38137124323`. Includes 5 GiB + 17 byte migration and uncertainty refusal; no production cutover. |
-| 11 Oct platform recovery | CNPG `f59eb12` / `38147505119`, Velero `1076dea` / `38149569293`, Prometheus admission `020c4f0` / `38151131241`, TSDB `a67f7f3` / `38152998843`: complete recorded fixture/platform and applicable publication. Older fixtures used then-current schema inventories; current source requires 22 populated tables. |
+| 11 Oct platform recovery | CNPG `f59eb12` / `38147505119`, Velero `1076dea` / `38149569293`, Prometheus admission `020c4f0` / `38151131241`, TSDB `a67f7f3` / `38152998843`: complete recorded fixture/platform and applicable publication. Older fixtures used then-current schema inventories; current source requires 23 populated tables. |
 | 11 Oct native MCP | Backup `20261011T203021`, external publication `38175617058` and MCP pin `38173624785`: actual client consent, initialize, 15 tools and a 42-byte document matching source passed. A later session separately verified the conversation connection; later tool count is below. Earlier Google DCR and stale-bridge failures were resolved in that record, not current blockers. |
 | 11 Oct core application | Live schema 8, dedicated identities, native MCP consent/tools/document reads, operator publication/audit, AI and generation restart checkpoints were recorded. MCP `38179885575` exposed 20 tools on both transports. These historical self-review semantics do not describe schema-9 governance. |
 | 11 Oct document recovery | Processor source `fd0ac3e`, deployed artifact `38182654891`: actual worker ownership-loss recovery and final read-only comparison recorded 115 processed texts, 2 unsupported images, 374 chunks and 133,440 source bytes. Original 2,199 lifecycle rows retained fingerprint `4905c033579662ce1e9ce401216ae3eb`. |
@@ -272,7 +273,10 @@ bytes). The chunked report records readback and removal of 13 readable archives
 and four profiles compared to their sources. Rechecked all 17 child manifests,
 11,353 ordered part keys and sizes, and the two unchunked SHA-256 hashes.
 There were no extra objects or open multipart uploads under the prefix.
-The chunked data still needs an independent reconstruction test.
+Independently reconstructed `atm10_aeronautics` from 169 parts. All part
+hashes and the combined SHA-256 matched for 1,409,375,061 bytes. Gzip
+validation passed and the 21,960 tar entries included a nonempty `level.dat`.
+Removed the temporary archive without extracting or switching profiles.
 
 The VM retained only the malformed ATM11 archive, whose hash matched S3,
 and the active `just_create_smp_2` profile, still targeted by the data symlink.

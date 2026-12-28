@@ -139,7 +139,7 @@ Generation releases the world lock during model calls, then verifies current
 membership and mutable state before recording a result. Shared messages preserve
 the writer's text separately from generation context in their request JSON.
 The canonical [API reference](../../docs/worldbuilder/api.md) owns their contracts.
-Current enabled binaries require schema 10. Canon write credentials belong only
+Enabled binaries accept schema 10 or 11. [Private version sync](../../docs/worldbuilder/api.md#private-kept-versions) requires 11 and direct membership. Canon write credentials belong only
 here; the relay has separate read/outbox access. Proxy-mode inference keeps immutable
 profile pins and zero-cost local attempts; the independent proxy owns cloud accounting.
 

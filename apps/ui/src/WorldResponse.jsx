@@ -318,6 +318,7 @@ export default function WorldResponse({
   path,
   canEdit,
   changePreview,
+  privateDrafts,
   conversationId,
   library,
   archived,
@@ -517,6 +518,15 @@ export default function WorldResponse({
             name={name}
             original={result.operations || []}
             {...history}
+            sync={
+              privateDrafts && message.id.endsWith("-result")
+                ? {
+                    api,
+                    route: `${path}/conversations/${conversationId}/messages/${message.id.slice(0, -7)}/versions`,
+                    scope: message.scope,
+                  }
+                : undefined
+            }
             saved={saved}
             operations={operations}
             reason={reason}

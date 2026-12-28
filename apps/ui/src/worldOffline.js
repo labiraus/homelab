@@ -367,6 +367,16 @@ export function downloadWriting(filename, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Consent is local to one account and answer. Keep it out of device exports.
+export async function setPrivateSync(account, name, enabled) {
+  const d = await db();
+  if (actor !== account || !offlineEnabled()) throw Error("Account changed.");
+  if (enabled) await d.put("meta", true, key(name, account));
+  else await d.delete("meta", key(name, account));
+  changed();
+  channel?.postMessage({ changed: true });
+}
+
 export async function candidateLibrary(path) {
   const account = actor;
   if (!offlineEnabled()) return new Map();
@@ -383,6 +393,12 @@ export async function candidateLibrary(path) {
       library.set(name, { versions: [], recoveries: [], proposals: [] });
     return library.get(name);
   };
+  const syncKeys = await d.getAllKeys(
+    "meta",
+    IDBKeyRange.bound(start, start + "\uffff"),
+  );
+  for (const k of syncKeys)
+    entry(k.slice(account.length + 1)).syncEnabled = true;
   for (const version of versions
     .filter(validDraft)
     .sort((a, b) => b.createdAt - a.createdAt)) {
@@ -702,6 +718,11 @@ async function enqueue(path, body, candidateKey) {
 }
 export async function worldRequest(path, body, options, online) {
   const account = actor;
+  if (options?.onlineOnly) {
+    const result = await online(path, body, options);
+    if (actor !== account || !offlineEnabled()) throw Error("Account changed.");
+    return result;
+  }
   if (body !== undefined && offlineEnabled() && validQueuePath(path)) {
     const receipt = await enqueue(path, body, options?.candidateKey);
     // Persist before any delivery. Foreground replay owns authentication, ordering

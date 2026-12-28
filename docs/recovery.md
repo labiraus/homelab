@@ -139,8 +139,11 @@ After recovery:
 Restore to isolated storage with actual matching base-backup/WAL coverage. Compare
 all populated tables, immutable history, grants/roles/ACLs/functions, triggers and
 sequences; a desired restore resource or matching current-record projection is not
-acceptance. Current Worldbuilder has 22 tables, including established-account ledger
-and shared conversations, alongside the shared auth registry. Update the fixture
+acceptance. Schema 10 has 22 Worldbuilder tables. Schema 11 has 23, including
+private versions and their deletion markers. Verify both retained and erased
+rows, the established-account ledger, shared conversations and shared auth.
+Before reopening a restored database, reconcile any erasures and membership
+revocations made after the recovery point. Update the fixture
 seed and physical table inventory whenever the schema evolves.
 
 ### Comparing a physical PostgreSQL 16 restore

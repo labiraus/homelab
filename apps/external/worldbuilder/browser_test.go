@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // Only compiled into tests. Never register a fixture identity in a production binary.
@@ -28,6 +30,15 @@ func TestBrowserAcceptance(t *testing.T) {
 		Operation{Action: "put", ID: "alternate-edge", Record: &Record{ID: "alternate-edge", Kind: "relationship", Subject: "friend", Target: "hero", Predicate: "friend", Timeline: "alternate", Source: "source"}},
 	)
 	h.publish(world, h.draft(world, 0, ops))
+	thread := uuid.NewString()
+	h.call("editor@example.test", "POST", "/"+world+"/conversations", Conversation{ID: thread, Title: "Diplomat", Timeline: "main", Revision: 1}, 200)
+	if _, err := h.pool.Exec(context.Background(), `INSERT INTO worldbuilder.conversation_message
+		(world_id,conversation_id,id,actor,request,result,status)
+		VALUES($1,$2,$3,'editor@example.test',
+		'{"question":"Create a diplomat","workflow":"canon_proposal","intent":"create","revision":1,"timeline":"main"}',
+		'{"answer":"Provisional character","baseRevision":1,"operations":[{"action":"put","id":"envoy","record":{"id":"envoy","kind":"entity","type":"person","label":"Envoy"}}]}','complete')`, world, thread, uuid.NewString()); err != nil {
+		t.Fatal(err)
+	}
 	ui, err := filepath.Abs("../../ui")
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +61,7 @@ func TestBrowserAcceptance(t *testing.T) {
 	defer server.Close()
 	cmd := exec.Command("npm", "run", "test:browser")
 	cmd.Dir = ui
-	cmd.Env = append(os.Environ(), "WORLDBUILDER_BROWSER_URL="+server.URL, "WORLDBUILDER_BROWSER_WORLD="+world)
+	cmd.Env = append(os.Environ(), "WORLDBUILDER_BROWSER_URL="+server.URL, "WORLDBUILDER_BROWSER_WORLD="+world, "WORLDBUILDER_BROWSER_THREAD="+thread)
 	output, err := cmd.CombinedOutput()
 	t.Log(string(output))
 	if err != nil {

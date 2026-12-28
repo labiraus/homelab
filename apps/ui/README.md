@@ -86,7 +86,9 @@ survive polling while mounted. An unchanged retry sends the same ID and body.
 With offline writing enabled, keep individual versions of a saved thread’s
 candidate on the device. [Move one version](../../docs/worldbuilder/experience.md#moving-a-draft-between-devices)
 by exporting it and importing it on the same answer under the same account.
-Synced proposal receipts link back to the result on the originating device.
+On schema 11, members can also enable private sync per account, answer and
+device. Kept versions remain separate until deleted. Automatic recovery copies
+and proposal receipts stay local. The latter link back to the result here.
 Applied proposal edits and reasons on saved answers also get a per-editor
 recovery copy when offline writing is enabled. After reload use **Restore
 working edits** on the same answer. Wait for the local save confirmation

@@ -81,9 +81,12 @@ missing. Never run the destructive legacy auth seed against a populated registry
    recovery point before schema or storage changes. A manifest or Ready Pod is
    insufficient. Follow [recovery](recovery.md).
 2. Rehearse populated upgrades with independent migration ownership and dedicated
-   non-owner runtime roles. Current enabled external and generation-worker binaries
-   require schema **10**. Apply ordered migrations through `010_up.sql`, then
-   `grants.sql`; apply `auth-grants.sql` separately as its existing owner/operator.
+   non-owner runtime roles. On schema 10, deploy and verify compatible external
+   and generation-worker binaries accepting **10 and 11** before upgrading.
+   Apply ordered migrations through `011_up.sql` and `grants.sql` as the schema
+   owner. Activate 011 and its grants together. Check the relay still has no
+   access to private drafts. Keep compatible binaries after upgrading.
+   Apply `auth-grants.sql` separately as its existing owner/operator.
    No application or Helm hook installs schemas. See [SQL](../sql/worldbuilder/README.md).
 3. Preserve existing managed Secrets. External alone receives canon-write credentials;
    relay can read published snapshots/outbox only. Processor/MCP never receive

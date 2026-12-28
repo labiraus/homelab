@@ -89,7 +89,7 @@ The test-only Go server binds loopback, serves the production UI build and actua
 
 A minimal devcontainer may lack desktop libraries/fonts. Prefer the approved Playwright dependency installation in a disposable development environment; temporary extracted libraries may alternatively be supplied with `LD_LIBRARY_PATH` and a private Fontconfig configuration. Do not weaken production authentication or add test identity switches to runtime code to make the test pass.
 
-The suite has three browser flows: independent Authors and private story/history, Administrator user registration with an explicit reasoned publication override, and [snapshot branch creation](worldbuilder/api.md#snapshot-branches). The branch flow starts from a filtered wiki, creates only a draft, reviews/publishes it, changes the parent and checks unchanged branch evidence and historical origin. Shared catalog changes, retired identities, exact retries, complete-copy limits, stale rebase refusal and audit rollback also have real PostgreSQL or domain cases. The harness applies all migrations through schema 10; branches use the ordinary snapshot/proposal/audit tables.
+The four browser flows cover independent Authors and private story/history, Administrator user registration with an explicit reasoned publication override, [snapshot branch creation](worldbuilder/api.md#snapshot-branches) and private sync across independent browser contexts. The last checks consent, concurrent edits, deletion after reload and separate-account isolation. The branch flow starts from a filtered wiki, creates only a draft, reviews/publishes it, changes the parent and checks unchanged branch evidence and historical origin. Shared catalog changes, retired identities, exact retries, complete-copy limits, stale rebase refusal and audit rollback also have real PostgreSQL or domain cases. The harness applies all migrations through schema 11. Branches use the ordinary snapshot/proposal/audit tables.
 
 The first flow also saves a provisional event as a private story turn, reloads/resumes it, reconciles it into a new draft and obtains the configured two independent approvals through the UI. Assertions require no search result before publication or at the old revision, a correctly scoped result after publication, fictional-time exclusion before the event, continued cross-owner story refusal and an unchanged original story pin/state. This uses human-entered narration to isolate the product workflow from model quality; live AI outcome acceptance remains separate.
 
@@ -201,7 +201,7 @@ repeat/empty rollback and unexpected constraint-drift refusal.
 Governance acceptance exercises current Author/Reader roles, administrative policy
 pins and explicit override reasons, membership-authority renewal, immutable reviews,
 concurrent rejection/publication and legacy migration checksums. The populated
-restore fixture covers all 22 current Worldbuilder tables. See the
+restore fixture covers all 23 current Worldbuilder tables. See the
 [governance contract](worldbuilder/api.md#governance-and-established-canon).
 
 ## Canon index fixture
@@ -341,12 +341,21 @@ python3 scripts/worldbuilder/test-backups.py \
 
 Use the public schemas produced by `test-platform.sh` and a new output directory. For a corporate registry proxy, the explicit `WORLDBUILDER_TEST_CA_BUNDLE` option from [controller acceptance](#controller-fixture) also applies. The shared [kind lifecycle](../scripts/worldbuilder/kind-fixture.py) owns all contexts and loopback port mappings; no operator kubeconfig is used. CI runs this job after API-server acceptance and requires it before callers publish app/Helm artifacts.
 
+For a separate [Barman Cloud migration rehearsal](https://cloudnative-pg.io/plugin-barman-cloud/docs/migration/),
+run the same command with a fresh output directory and `--migrate-barman`.
+The harness verifies pinned cert-manager and plugin manifests, backs up
+through the built-in method, replaces the archiver on the existing store and
+checks the replacement Pod and data. Latest recovery uses the plugin backup.
+Named PITR requests the earlier base and replays across the handover.
+Check both recovery results and teardown. The production change requires
+planning for a restart of the single writer.
+
 ### What the drill proves
 
 1. Install pinned CNPG chart 0.29.2 with its selected operator against Kubernetes 1.37.0. Keep its actual admission webhooks and generated certificate path. Conflicting bootstrap methods must be rejected; a valid dry run must fail while the operator/webhook is stopped and succeed after restart.
-2. Start SeaweedFS 4.51 from a digest-pinned image outside Kubernetes, on the private Docker fixture network. It publishes no host ports, keeps master/filer/volume listeners on container loopback, and requires scoped S3 credentials. The image version must match the Ansible target.
+2. Start SeaweedFS 4.51 from a digest-pinned image outside Kubernetes, on the private Docker fixture network. It publishes no host ports, keeps master/filer/volume listeners on container loopback, and requires scoped S3 credentials. Wait for registered writable volume capacity as well as successful S3 authentication before writing. The image version must match the Ansible target.
 3. Render the repository PostgreSQL chart with synthetic names, `standard` local-path PVCs and the owned S3 endpoint. Confirm PostgreSQL bootstrap, including `vector`. Automatic scheduling and NetworkPolicy enforcement are outside this fixture; production chart defaults remain unchanged.
-4. Apply every ordered Worldbuilder up migration and the dedicated grants. The synthetic SQL fixture populates all 22 current Worldbuilder tables and the shared auth registry, including immutable history/reviews, signed-date extremes, Unicode text, private story state, pending outboxes, uncertain inference/generation work, established-account supersession and completed shared messages. Members use the current Author role. The ordinary PostgreSQL harness also clones the freshly migrated schema and checks that this seed populates every canon table before running API tests. Missing or empty tables fail the checksum preflight.
+4. Apply every ordered Worldbuilder up migration and the dedicated grants. The synthetic SQL fixture populates all 23 current Worldbuilder tables and the shared auth registry, including immutable history/reviews, signed-date extremes, Unicode text, private story state, pending outboxes, uncertain inference/generation work, established-account supersession, completed shared messages, a private draft and an erased version. Members use the current Author role. The ordinary PostgreSQL harness also clones the freshly migrated schema and checks that this seed populates every canon table before running API tests. Missing or empty tables fail the checksum preflight.
 5. Complete an actual CNPG `Backup` on SeaweedFS. Make additional canon/audit writes, create a named restore point and force/wait for WAL archiving. Make later writes and archive those WAL records too.
 6. Remove the source Cluster, Pods and PVCs. An attempted restore with invalid S3 credentials must fail without a Ready database. Recover two new clusters from the same base backup/archive: latest must contain the later writes, while named PITR must exclude them.
 7. Compare row counts and full-row checksums for every populated table. Compare dedicated-role privilege attributes, schema/table/sequence/column/function ACLs and immutable-trigger definitions against the source, without reading password hashes. Also exercise restored grant denials, immutable-history rejection and non-reusing audit/conversation sequences. Established-account changes/removal, revision-based erasure and completed-message rewriting must still fail after restore; the runtime retains read-only ledger access. Require both new databases to have completed recovery and accept writes.

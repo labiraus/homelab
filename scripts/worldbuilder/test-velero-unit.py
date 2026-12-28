@@ -10,6 +10,21 @@ velero = importlib.util.module_from_spec(spec); spec.loader.exec_module(velero)
 
 
 class VeleroTests(unittest.TestCase):
+    def test_volume_heartbeat_requires_owned_capacity_before_writing(self):
+        fixture = Mock(name='fixture')
+        fixture.name = 'wbctrl-1234abcd'
+        storage = velero.Storage(fixture)
+        storage.identifier = 'fixture-id'
+        fixture.docker.api.return_value = {'Config': {'Labels': {'homelab.offline-fixture': 'other'}}}
+        with self.assertRaises(ValueError): storage.has_capacity()
+        fixture.docker.capture.assert_not_called()
+        fixture.docker.api.return_value['Config']['Labels']['homelab.offline-fixture'] = fixture.name
+        for body, expected in [(b'', False), (b'{"Topology":{"Free":0}}', False),
+                               (b'{"Topology":{"Free":"32"}}', False), (b'{"Topology":{"Free":32}}', True)]:
+            fixture.docker.capture.return_value = body
+            self.assertEqual(storage.has_capacity(), expected)
+        self.assertIn('127.0.0.1:9333', fixture.docker.capture.call_args.args[1][-1])
+
     def status(self, **values):
         return {'kind': 'Restore', 'metadata': {'name': 'fixture'}, 'status': values}
 

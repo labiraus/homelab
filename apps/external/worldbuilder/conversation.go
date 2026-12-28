@@ -42,6 +42,9 @@ type ConversationMessage struct {
 
 func (sc *scope) conversations(w http.ResponseWriter, r *http.Request, path []string, limit, offset int64) (any, error) {
 	ctx := r.Context()
+	if len(path) == 5 && path[2] == "messages" && path[4] == "versions" {
+		return sc.privateDrafts(w, r, path[1], path[3], limit, offset)
+	}
 	if len(path) == 1 {
 		if r.Method == "POST" {
 			var b Conversation

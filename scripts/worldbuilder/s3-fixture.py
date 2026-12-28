@@ -63,6 +63,7 @@ class Storage:
         common.wait_for('external S3 fixture requires authentication', lambda: self.f.execute(
             ['curl', '--silent', '--output', '/dev/null', '--write-out', '%{http_code}', self.endpoint],
             check=False)[1] == b'403', 60)
+        common.wait_for('SeaweedFS has registered writable volume capacity', self.has_capacity, 60)
         client = boto3.client('s3', endpoint_url=self.endpoint, region_name='us-east-1',
             aws_access_key_id='fixture-admin', aws_secret_access_key=self.credentials['admin'],
             config=Config(signature_version='s3v4', s3={'addressing_style': 'path'}))
@@ -71,6 +72,16 @@ class Storage:
         self.f.execute(['curl', '--fail', '--silent', '--show-error', '-X', 'PUT', url])
         (self.f.output / 'storage.json').write_text(json.dumps({'image': S3_IMAGE,
             'imageID': info['Image'], 'publishedPorts': False, 'externalToKubernetes': True}, indent=2) + '\n')
+
+    def has_capacity(self):
+        # Keep the master loopback-only. A successful S3 probe can precede
+        # the first volume heartbeat. Poll only reads before the single PUT.
+        self.inspect()
+        data = self.f.docker.capture(self.identifier, [
+            '/bin/sh', '-c', 'wget -T 2 -qO- http://127.0.0.1:9333/dir/status || exit 0'])
+        if not data: return False
+        free = json.loads(data)['Topology']['Free']
+        return type(free) is int and free >= 7
 
     def inspect(self):
         info = self.f.docker.api('GET', '/containers/' + self.identifier + '/json')

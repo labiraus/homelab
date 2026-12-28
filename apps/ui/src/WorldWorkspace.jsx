@@ -793,6 +793,7 @@ export default function WorldWorkspace({
                   path={path}
                   canEdit={canEdit}
                   changePreview={canon.world.capabilities?.changePreview}
+                  privateDrafts={canon.world.capabilities?.privateDrafts}
                   conversationId={
                     conversation.saved && !conversation.private
                       ? conversation.id

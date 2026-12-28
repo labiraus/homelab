@@ -23,6 +23,7 @@ GRANT SELECT ON worldbuilder.outbox, worldbuilder.revision TO worldbuilder_relay
 GRANT UPDATE(delivered_at) ON worldbuilder.outbox TO worldbuilder_relay;
 GRANT SELECT ON worldbuilder.established_account TO worldbuilder_external;
 GRANT SELECT, INSERT ON worldbuilder.conversation, worldbuilder.conversation_message TO worldbuilder_external;
+GRANT SELECT, INSERT, UPDATE(payload) ON worldbuilder.private_draft TO worldbuilder_external;
 GRANT UPDATE(status,result) ON worldbuilder.conversation_message TO worldbuilder_external;
 GRANT EXECUTE ON FUNCTION worldbuilder.set_administrator(text,text,boolean,text) TO worldbuilder_external;
 COMMIT;

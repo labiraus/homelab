@@ -1,10 +1,11 @@
-# Worldbuilder schema version 10
+# Worldbuilder schema version 11
 
 Apply numbered migrations explicitly as an independent canon migration owner,
 then `grants.sql`. Apply `auth-grants.sql` separately as the existing auth owner/
 operator. No application or Helm startup hook installs SQL. External and generation
-workers require exactly version 10 when enabled. Older enabled binaries fail the
-version check; rollback disables the feature and retains populated data.
+workers accept versions 10 and 11. Deploy these binaries before upgrading an
+existing version 10 installation. Reapply the grants with 011. Older binaries
+refuse 11 at startup. Keep compatible binaries and populated data on rollback.
 
 | Migration | Purpose |
 | --- | --- |
@@ -18,12 +19,13 @@ version check; rollback disables the feature and retains populated data.
 | `008_up.sql` | Operator-managed global grants and immutable account audit |
 | `009_up.sql` | Authors/Readers, administrative publication policies, established-account ledger and shared conversations |
 | `010_up.sql` | Immutable inference profile/accounting-mode pins; preserves historical allocations |
+| `011_up.sql` | Private kept versions on completed proposal messages, including deletion markers |
 
 Run all migrations in numeric order for a new schema; rehearse populated upgrades
 and migration reruns. Do not rewrite applied migration semantics or immutable history.
 Migration 002 refuses historical cross-kind identity reuse rather than changing old
 snapshots. Legacy worlds add missing settings through explicit reviewed publication.
-Empty-database down migrations run in reverse numeric order (010 through 001) and
+Empty-database down migrations run in reverse numeric order (011 through 001) and
 are not production rollback. Inspect each migration's refusal conditions.
 
 ## Roles and data protection
@@ -46,6 +48,11 @@ Inference runtime grants allow insert/read and narrow completion fields, never
 identity/pin/allocation/time rewriting or deletion. Unresolved reservations survive
 rollback. Historical pre-009 role/self-review behavior is not current policy.
 
+Only external can read and insert private versions or clear a payload. The API
+binds each operation to current membership and the authenticated owner. Updates
+can only erase content. The retained key blocks delayed replays. Migration 011
+refuses downgrade once any version or deletion marker exists.
+
 ## Validation and diagnostics
 
 From repository root:
@@ -54,9 +61,9 @@ From repository root:
 WORLDBUILDER_TEST_TRANSPORT=exec bash scripts/worldbuilder/test-postgres.sh
 ```
 
-The owned PostgreSQL 16.13 harness checks all ten migration reruns/empty rollbacks,
+The owned PostgreSQL 16.15 harness checks all eleven migration reruns/empty rollbacks,
 populated upgrades, legacy-ID refusal, role denial, Go integration/race tests and
-full logical dump/restore. It verifies all 22 Worldbuilder tables plus shared auth,
+full logical dump/restore. It verifies all 23 Worldbuilder tables plus shared auth,
 immutable ledgers and sequences. Fast seed preflight applies
 `scripts/worldbuilder/backup-seed.sql` to the migrated schema and fails on missing/
 empty tables before API tests. Keep the physical fixture's table inventory aligned.

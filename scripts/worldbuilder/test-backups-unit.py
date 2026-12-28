@@ -11,6 +11,11 @@ backups = importlib.util.module_from_spec(spec); spec.loader.exec_module(backups
 
 
 class BackupTests(unittest.TestCase):
+    def test_failed_rpc_alone_cannot_prove_credential_refusal(self):
+        self.assertFalse(backups.credential_refused('2026-12-28T14:36:41.403Z rpc error: exit status 4'))
+        self.assertFalse(backups.credential_refused('Forbidden by an unrelated webhook'))
+        self.assertTrue(backups.credential_refused('Barman cloud backup list exception: (InvalidAccessKeyId) when calling ListObjectsV2'))
+
     def test_conflicting_bootstrap_requires_the_correct_webhook_refusal(self):
         for error in ('spec.bootstrap: Invalid value: "": Too many bootstrap types specified',
                       'spec.bootstrap: Forbidden: Only one bootstrap method can be specified at a time'):
@@ -89,6 +94,30 @@ class BackupTests(unittest.TestCase):
         for ports in [(5432,), (30432, 30432), (True,)]:
             with self.subTest(ports=ports), self.assertRaises(ValueError):
                 backups.common.Fixture('/tmp/unused-invalid-backup-fixture', ports=ports)
+
+    def test_plugin_migration_keeps_one_archive_and_separate_reader_credentials(self):
+        backup = {'retentionPolicy': '30d', 'barmanObjectStore': {
+            'destinationPath': 's3://cnpg-backups/drill', 'endpointURL': 'http://fixture:8333',
+            'wal': {'compression': 'gzip'},
+            's3Credentials': {'accessKeyId': {'name': 'fixture-s3', 'key': 'accessKey'}}}}
+        source = {'metadata': {'name': 'offline-source'}, 'spec': {'bootstrap': {'initdb': {}}, 'backup': backup}}
+        store = backups.object_store(source)
+        self.assertEqual(store['spec'], {'configuration': backup['barmanObjectStore'], 'retentionPolicy': '30d'})
+        self.assertNotIn('serverName', store['spec']['configuration'])
+        for denied in (True, False):
+            reader = backups.object_store(source, denied)
+            ref = reader['spec']['configuration']['s3Credentials']['accessKeyId']
+            self.assertEqual(ref['name'], 'fixture-denied' if denied else 'fixture-s3')
+            spec = backups.restore_spec(source, 'offline-pitr', 'old-base', denied, True, plugin=True)['spec']
+            self.assertNotIn('plugins', spec)
+            self.assertNotIn('backup', spec)
+            self.assertEqual(spec['externalClusters'], [{'name': 'source-archive', 'plugin': {
+                'name': backups.PLUGIN, 'parameters': {'serverName': 'offline-source',
+                    'barmanObjectName': reader['metadata']['name']}}}])
+            self.assertEqual(spec['bootstrap']['recovery']['recoveryTarget'],
+                             {'backupID': 'old-base', 'targetName': 'offline-safe-point'})
+        backup['barmanObjectStore']['serverName'] = 'unrelated'
+        with self.assertRaises(AssertionError): backups.object_store(source)
 
 
 if __name__ == '__main__': unittest.main()
