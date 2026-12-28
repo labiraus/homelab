@@ -62,6 +62,11 @@ Back up the independent database and roles with the existing CNPG backup infrast
 
 The pinned baseline is vLLM 0.20.2, Qwen2.5 3B AWQ revision `3559b226e8ce77211e2c1bd7ddfb7686fec4d6dd`, Helheim's single GPU, eager execution and 0.85 memory utilization. The activation overlay adds an 80 GiB Longhorn PVC with retention. One Recreate Deployment owns one GPU model. Midgard and alternate runtimes are deferred.
 
+The home GHCR overlay requests a 10 GiB retained Longhorn claim for the
+current 2.6 GiB cache. Check available space before changing the model. The
+80 GiB experiment profile is a separate capacity decision. Preserve the
+claim and copy existing weights before publishing a storage change.
+
 Verify the actual Pod's `model-cache` volume before assuming that retention is
 active. Base deployments can still use an 80 GiB `emptyDir`; replacement then
 downloads the weights again. A configured size limit is not a persistent claim.
@@ -227,7 +232,7 @@ Then inspect startup and cache behavior:
 ```bash
 kubectl -n homelab logs deploy/homelab-vllm --tail=200
 kubectl -n homelab get events --sort-by=.lastTimestamp | grep -E 'homelab-vllm|Failed|BackOff|Unhealthy'
-kubectl -n homelab get deploy homelab-vllm -o jsonpath='{.spec.template.spec.volumes[?(@.name=="model-cache")].emptyDir.sizeLimit}{"\n"}'
+kubectl -n homelab get deploy homelab-vllm -o jsonpath='{.spec.template.spec.volumes[?(@.name=="model-cache")]}{"\n"}'
 ```
 
 Check the Gateway resources and generated proxy service:

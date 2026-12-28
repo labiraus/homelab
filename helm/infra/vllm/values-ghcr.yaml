@@ -4,3 +4,9 @@ image:
   pullPolicy: IfNotPresent
 
 podLabels: {}
+
+persistence:
+  cache:
+    enabled: true
+    storageClass: longhorn
+    sizeLimit: 10Gi

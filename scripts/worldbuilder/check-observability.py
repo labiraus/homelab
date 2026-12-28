@@ -140,10 +140,24 @@ def main(output, stack_chart):
         values = copy.deepcopy(DASHBOARD); values.update(changes)
         render('observability/prometheus', values, f'reject-dashboard-{n}', reject=True)
 
-    storage_invalid = []
+    migrated = copy.deepcopy(combined)
+    migrated['prometheusStorage'].update(grafanaExistingClaim='grafana-test', alertmanagerSize='2Gi',
+                                         disableMountSubPath=True)
+    retained = only(render('observability/prometheus', migrated, 'retained-stack'), 'HelmRelease')['spec']['values']
+    assert retained['grafana']['dashboardProviders'] and retained['grafana']['persistence']['existingClaim'] == 'grafana-test'
+    assert retained['grafana']['deploymentStrategy'] == {'type': 'Recreate'}
+    assert retained['grafana']['initChownData']['enabled'] is False
+    prom = retained['prometheus']['prometheusSpec']['storageSpec']
+    alert = retained['alertmanager']['alertmanagerSpec']['storage']
+    assert prom['disableMountSubPath'] is True and alert['disableMountSubPath'] is True
+    assert alert['volumeClaimTemplate']['spec'] == {**prom['volumeClaimTemplate']['spec'],
+                                                   'resources': {'requests': {'storage': '2Gi'}}}
+    storage_invalid = [{'prometheusStorage': {'grafanaExistingClaim': 'orphan'}}]
     for key, value in [('enabled', 'false'), ('storageClassName', ''), ('storageClassName', '*'), ('storageClassName', 'bad/class'),
                        ('storageClassName', 'bad..class'), ('storageClassName', 'a' * 254),
                        ('size', ''), ('size', '0Gi'), ('size', '-1Gi'), ('size', '1GB'),
+                       ('grafanaExistingClaim', 'bad/name'), ('grafanaExistingClaim', False),
+                       ('disableMountSubPath', 'false'), ('alertmanagerSize', '0Gi'), ('alertmanagerSize', 1),
                        ('retention', ''), ('retention', '0h'), ('retention', '-1d'), ('retention', 'forever')]:
         values = copy.deepcopy(PERSISTENCE); values['prometheusStorage'][key] = value
         storage_invalid.append(values)

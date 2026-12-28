@@ -18,7 +18,25 @@
 {{- if not (kindIs "bool" .Values.prometheusStorage.enabled) -}}
 {{- fail "prometheusStorage.enabled must be a boolean" -}}
 {{- end -}}
-{{- if .Values.prometheusStorage.enabled -}}
+{{- $storage := .Values.prometheusStorage -}}
+{{- if not (kindIs "bool" $storage.disableMountSubPath) -}}
+{{- fail "prometheusStorage.disableMountSubPath must be a boolean" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $storage.grafanaExistingClaim) (kindIs "string" $storage.alertmanagerSize)) -}}
+{{- fail "Grafana claim and Alertmanager size must be strings" -}}
+{{- end -}}
+{{- if and (not $storage.enabled) (or $storage.grafanaExistingClaim $storage.alertmanagerSize $storage.disableMountSubPath) -}}
+{{- fail "Companion stores and volume root mounts require prometheusStorage.enabled" -}}
+{{- end -}}
+{{- with $storage.grafanaExistingClaim -}}
+{{- if or (gt (len .) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" .)) -}}
+{{- fail "Grafana requires an exact existing claim name" -}}
+{{- end -}}
+{{- end -}}
+{{- if and $storage.alertmanagerSize (not (regexMatch "^[1-9][0-9]*(Mi|Gi|Ti)$" $storage.alertmanagerSize)) -}}
+{{- fail "Alertmanager size must be a positive whole Mi, Gi or Ti quantity" -}}
+{{- end -}}
+{{- if $storage.enabled -}}
 {{- if not (regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+$" .Values.stack.chartVersion) -}}
 {{- fail "Persistent Prometheus requires an explicitly verified exact stack.chartVersion" -}}
 {{- end -}}
@@ -35,4 +53,17 @@
 {{- fail "Persistent Prometheus retention must be a positive whole h, d or w duration" -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+
+{{- define "prometheus.volume" -}}
+{{- if .storage.disableMountSubPath }}
+disableMountSubPath: true
+{{- end }}
+volumeClaimTemplate:
+  spec:
+    accessModes: [ReadWriteOnce]
+    storageClassName: {{ .storage.storageClassName | quote }}
+    resources:
+      requests:
+        storage: {{ .size | quote }}
 {{- end -}}

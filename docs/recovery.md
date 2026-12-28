@@ -739,6 +739,30 @@ prometheusStorage:
 
 The [Prometheus storage guidance](https://prometheus.io/docs/prometheus/latest/storage/) describes local durability and consistent snapshots. Size for ingestion, WAL/head data and compaction headroom; a retention duration is not a disk-space guarantee. The [operator storage contract](https://prometheus-operator.dev/docs/platform/storage/) explains PVC provisioning. Changing storage for an existing installation needs a reviewed migration and backup; publishing this opt-in does not move existing data or select a real storage class.
 
+### Migrating a running monitoring stack
+
+Set `prometheusStorage.grafanaExistingClaim` to a pre-populated claim in the
+stack namespace and `alertmanagerSize` to a positive whole Mi, Gi or Ti
+quantity to retain those services too. Grafana uses Recreate for its single
+writer. Prepare writable files for its observed user and group before switching.
+An empty companion setting preserves that service's upstream defaults.
+
+1. Verify the exact upstream version, StatefulSet claim names, mounts, UIDs,
+   local use, two-replica capacity, retention and existing historical samples.
+   Keep an independent private checkpoint of each source. Include Prometheus
+   blocks, WAL and head chunks, Grafana SQLite and plugins, Alertmanager
+   silences and notification log. Check SQLite integrity and file hashes.
+2. Bind fresh claims on the source nodes. Match each claim UID, PV, device and
+   mount before copying a consistent checkpoint. Compare the hashes again.
+   `disableMountSubPath: true` is only for Prometheus and Alertmanager data
+   placed at volume roots. Changing this on an existing claim can hide history.
+   Keep the admin API disabled. Release staging mounts before reconciliation.
+3. Publish the wrapper before activating the parent settings. Verify the child
+   release, actual Pod claims, healthy replicas, old and new samples, Grafana
+   database and Alertmanager readiness. Record the scrape gap. On failure
+   preserve claims and checkpoints and correct the mount or restore to a fresh
+   claim before resuming. Disabling persistence starts with temporary data.
+
 ### Disposable acceptance
 
 Use the Linux/Docker/Helm/Python prerequisites and source-render commands in [controller acceptance](testing.md) and [observability acceptance](operations.md). The API-server render pass now emits `storage-upstream-values.yaml` under its `renders/observability` directory. Run with a new output directory:

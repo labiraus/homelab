@@ -34,3 +34,7 @@ prometheusStorage:
   storageClassName: ''
   size: '' # Positive whole Mi, Gi or Ti, e.g. 20Gi; choose from measured capacity.
   retention: '' # Positive whole h, d or w, e.g. 15d; choose from measured ingestion.
+  # Optional companion stores for a migrated stack. Empty strings keep upstream defaults.
+  grafanaExistingClaim: ''
+  alertmanagerSize: ''
+  disableMountSubPath: false # Set only for Prometheus and Alertmanager data copied to volume roots.

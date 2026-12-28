@@ -4,6 +4,12 @@
 {{- $hosts := get $ingress "hosts" | default list -}}
 {{- $ingressTLS := get $ingress "tls" | default list -}}
 {{- $grafana := dict -}}
+{{- $storage := .Values.prometheusStorage -}}
+{{- with $storage.grafanaExistingClaim -}}
+{{- $_ := set $grafana "persistence" (dict "enabled" true "type" "pvc" "existingClaim" .) -}}
+{{- $_ := set $grafana "deploymentStrategy" (dict "type" "Recreate") -}}
+{{- $_ := set $grafana "initChownData" (dict "enabled" false) -}}
+{{- end -}}
 {{- with (first $hosts) -}}
 {{- $host := .host -}}
 {{- with (first .paths) -}}
@@ -62,11 +68,11 @@ spec:
         enableAdminAPI: false
         retention: {{ .Values.prometheusStorage.retention | quote }}
         storageSpec:
-          volumeClaimTemplate:
-            spec:
-              accessModes: [ReadWriteOnce]
-              storageClassName: {{ .Values.prometheusStorage.storageClassName | quote }}
-              resources:
-                requests:
-                  storage: {{ .Values.prometheusStorage.size | quote }}
+          {{- include "prometheus.volume" (dict "storage" $storage "size" $storage.size) | nindent 10 }}
+    {{- with $storage.alertmanagerSize }}
+    alertmanager:
+      alertmanagerSpec:
+        storage:
+          {{- include "prometheus.volume" (dict "storage" $storage "size" .) | nindent 10 }}
+    {{- end }}
     {{- end }}
