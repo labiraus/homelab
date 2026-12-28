@@ -251,6 +251,19 @@ The Prometheus wrapper's `worldbuilderObservability.enabled` provisions a dashbo
 
 The chart removes import-only `__inputs` and binds panel UIDs and the namespace constant explicitly. It does not create or replace the production datasource. The default upstream chart selector remains unchanged while provisioning is off. The offline comparison uses [kube-prometheus-stack 92.3.0](https://github.com/prometheus-community/helm-charts/tree/kube-prometheus-stack-92.3.0/charts/kube-prometheus-stack), including Grafana chart 13.5.0, Grafana 13.2.3 and Prometheus 3.15.0. These are test snapshots, not installed-version observations. Compare the exact installed chart before activating; [Prometheus monitor selection](https://prometheus-operator.dev/docs/developer/getting-started/) is a separate layer from target Service selection.
 
+### Comparing canon search with PostgreSQL
+
+Compare the current immutable snapshot of every world, including revision
+zero, with `worldbuilder-canon-v1`. An empty outbox can coexist with a
+missing projection for a world created before initial events were added.
+Check completeness, failures and pagination. Match world IDs, visibility,
+revision, external version (revision plus one), record ID sets, kinds,
+timelines and decoded record text without rounding large numbers. Repeat
+the read of PostgreSQL and require stability before drawing conclusions.
+Keep individual records private. A missing entry calls for [derived index
+recovery](worldbuilder/api.md#atomic-publication-and-events). Never edit
+canon or reset a delivered event to correct an index.
+
 ## Durable diagnostics
 
 Run `psql -X -v ON_ERROR_STOP=1 -f sql/worldbuilder/ops_dashboard_queries.pgsql`

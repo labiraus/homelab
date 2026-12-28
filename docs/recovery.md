@@ -698,6 +698,27 @@ Inspect and back up the actual stream/consumer under the
 [LAN runbook](operations.md) before any deliberate repair. Do not delete broker
 state to clear a startup error or automatically replay uncertain provider work.
 
+### Checking JetStream volume backups
+
+Keep the three original volumes and snapshots intact. Record each PVC UID,
+server name, image digest, cluster name and backup time. Verify each backup
+manifest against its own source volume and verify each decompressed block
+against its checksum. Extract the JetStream stores from separate read-only
+filesystem images into private scratch space. Ownership may differ on scratch.
+Check every extraction diagnostic and preserve file contents and layout.
+
+Start the deployed server image with disposable copies, no external networking,
+no published ports, no clients and loopback-only routes and monitoring.
+Preserve server and cluster names. With independently timed backups, try
+forming a quorum with the newest pair before joining the third member.
+Check metadata, every stream leader and every durable consumer leader for
+two current followers and no lag. Compare stream configuration, first and
+last sequences, counts, bytes, pending work, delivery and acknowledgement
+positions with independently recorded evidence. Matching counts alone can
+hide a lagging consumer. Rehearse again from fresh copies. Never attach this
+test cluster to production clients or reset a production consumer to make
+the comparison pass. Remove the isolated stores and scratch data afterwards.
+
 ## Persistent metric history
 
 ### Prepared storage settings
