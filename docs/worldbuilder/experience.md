@@ -248,6 +248,12 @@ These links are local to this browser. Other members see ordinary saved
 conversation results and authorized proposals. Private play and temporary
 conversations have no shared candidate history.
 
+The structured editor can [stage a document passage](../documents.md#proposing-a-source-from-a-document)
+as a reported source. Select text in the private working copy or paste an
+exact passage. The draft contains the chosen passage, title and file digest.
+Only the staged source enters the normal device and proposal workflow.
+Reopening the original requires another authenticated document read.
+
 ### Moving a draft between devices
 
 1. Enable offline writing. Open a saved conversation result and choose

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 async function navigate(page, name) {
   const link = page.getByRole("link", { name, exact: true });
@@ -137,6 +137,20 @@ test("independent browser users propose, review, publish and keep private storie
     .press("Enter");
   await expect(editor.locator("#canon-hero")).toBeInViewport();
   await navigate(editor, "Drafts & Proposals");
+  // Synthetic document transport only. Draft, voting and publication go
+  // through the same disposable Go/PostgreSQL service as the manual edits.
+  const sourceText = "Private margin note\r\nThe ferry sailed at dawn.";
+  const objectURL = new URL("/api/documents/object?objectKey=harbour.md", editor.url());
+  await editor.route(objectURL.href, (route) =>
+    route.fulfill({ contentType: "text/markdown", body: sourceText }),
+  );
+  await editor.getByText("Import a source document", { exact: true }).click();
+  await editor.getByLabel("Document object key").fill("harbour.md");
+  await editor.getByRole("button", { name: "Preview document" }).click();
+  await editor.getByLabel("Source title").fill("Ferry log");
+  await editor.getByLabel("Passage to share").fill("The ferry sailed at dawn.");
+  await editor.getByRole("button", { name: "Stage source for review" }).click();
+  await expect(editor.getByText(/Source staged/)).toBeVisible();
   await editor
     .getByRole("combobox", { name: "Record kind", exact: true })
     .selectOption("entity");
@@ -221,6 +235,7 @@ test("independent browser users propose, review, publish and keep private storie
   await impact.getByRole("button", { name: "Preview consequences" }).click();
   await expect(impact).toContainText("Draft rules passed at revision 1");
   await expect(impact).toContainText("Pilgrim");
+  await expect(impact).toContainText("Ferry log");
   await expect(impact).toContainText("-9223372036854775808");
   await expect(impact).toContainText("9223372036854775807");
   await impact.getByRole("button", { name: "Source · Author notes" }).click();
@@ -229,6 +244,19 @@ test("independent browser users propose, review, publish and keep private storie
   await editor
     .getByRole("button", { name: "Save draft proposal", exact: true })
     .click();
+  await expect(editor.getByRole("button", { name: "Submit for review", exact: true })).toBeVisible();
+  const drafts = await (await editorContext.request.get(`/api/worlds/${world}/changes`)).json();
+  const staged = drafts.find((d) => d.reason === "Browser acceptance pilgrim");
+  expect(JSON.stringify(staged)).not.toMatch(/Private margin note|harbour\.md/);
+  const imported = staged.operations.find((op) => op.record?.label === "Ferry log");
+  expect(imported.record.attributes).toEqual({
+    description: "The ferry sailed at dawn.",
+    documentSHA256: createHash("sha256").update(sourceText).digest("hex"),
+  });
+  const readSource = (rev) => reviewerContext.request.get(
+    `/api/worlds/${world}/records/${imported.id}?revision=${rev}&timeline=main`,
+  );
+  expect((await readSource(1)).status()).toBe(404);
   const proposal = editor.locator("article").filter({
     has: editor.getByRole("heading", {
       name: "Browser acceptance pilgrim",
@@ -255,6 +283,7 @@ test("independent browser users propose, review, publish and keep private storie
     .fill("Independently checked typed entity");
   await review.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(review).toContainText("1 of 2 required approvals.");
+  expect((await readSource(1)).status()).toBe(404);
   await expect(
     review.getByRole("button", {
       name: "Publish approved change",
@@ -285,6 +314,9 @@ test("independent browser users propose, review, publish and keep private storie
   await expect(secondReview).toContainText(
     "Approvals at publication: 2 of 2 required approvals.",
   );
+  const sourceResult = await readSource(2);
+  expect(sourceResult.status()).toBe(200);
+  expect(await sourceResult.text()).toContain("The ferry sailed at dawn.");
   await navigate(reviewer, "Explore");
   await reviewer
     .getByRole("button", { name: "Load canon", exact: true })

@@ -20,6 +20,7 @@ import { parseWorldJSON } from "./worldTicks.js";
 import { createCalendarFormatter } from "./worldCalendar.js";
 import { HistoryPanel, ReconciliationPanel } from "./WorldHistory.jsx";
 import WorldRecordEditor from "./WorldRecordEditor.jsx";
+import WorldDocumentSource from "./WorldDocumentSource.jsx";
 import WorldAdministration from "./WorldAdministration.jsx";
 import WorldStorySetup from "./WorldStorySetup.jsx";
 import WorldWorkspace from "./WorldWorkspace.jsx";
@@ -2173,6 +2174,16 @@ function World({ worldId, email, initialTimeline = "main", onWorld }) {
                 {canEdit && (
                   <fieldset disabled={busy}>
                     <legend>Structured editor</legend>
+                    {section === "drafts" &&
+                      (!operations.length || stagedRevision === canon.revision) && (
+                        <WorldDocumentSource
+                          key={canon.revision}
+                          revision={canon.revision}
+                          onStage={(record) =>
+                            stage({ action: "put", id: record.id, record })
+                          }
+                        />
+                      )}
                     <WorldRecordEditor
                       draftKey={`${path}/editor/${editing?.id || "new"}`}
                       revision={canon.revision}

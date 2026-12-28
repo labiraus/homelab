@@ -233,6 +233,12 @@
 }
 .wb-draft-artifact { margin-block: 1rem; }
 .wb-draft-fields { display: grid; gap: .5rem; }
+.wb-document-source { margin-block: .75rem; overflow-wrap: anywhere; }
+.wb-document-source summary { padding-block: .7rem; color: var(--brand); cursor: pointer; }
+.wb-document-source .wb-draft-fields { grid-template-columns: minmax(0, 1fr); padding: .75rem; background: var(--surface-muted); border-radius: .5rem; }
+.wb-document-source p { margin: .25rem 0; }
+.wb-document-source :is(input, textarea) { min-width: 0; width: 100%; }
+.wb-document-source code { white-space: normal; }
 .worldbuilder .wb-draft-fields label { display: grid; margin: .25rem 0; }
 .wb-draft-fields textarea { min-height: 6rem; width: 100%; }
 .wb-draft-artifact fieldset { min-width: 0; }

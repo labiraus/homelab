@@ -171,9 +171,35 @@ Retain scoped audit visibility, explicit memory approval and proposal-before-wri
 behavior when improving answer quality. [Troubleshooting](../runbooks/troubleshooting.md#assistant-proposal-recovery)
 explains failed approval and reprocess diagnosis.
 
+## Proposing a source from a document
+
+In **Drafts & Proposals**, open **Import a source document** in the
+structured editor. Enter the exact object key from Documents. The browser
+reads the current response through the authenticated same-origin
+`GET /api/documents/object` route. This action bypasses the search index.
+Choose a UTF-8 `text/plain` or `text/markdown` document up to 256 KiB.
+The preview is temporary. Leaving the section or changing the inspected
+revision clears it. Editing the preview never changes the original file.
+
+Select or paste an exact passage up to 4,000 UTF-8 bytes and give the
+source a title. The comparison normalizes line endings. Review what the
+world can see before choosing **Stage source for review**. The new
+`source` has a fresh ID, `reported` evidence status, the passage under
+`attributes.description` and the SHA-256 of the original response bytes
+under `attributes.documentSHA256`. The browser excludes the object key
+and surrounding document text. A user can still include sensitive material
+in a title or passage. The digest is editable proposal metadata. It does
+not attest to authorship, grant access or identify an S3 version.
+
+Staging can retain the excerpt on an opted-in device. Choose the staged
+source in the structured editor to propose related events or facts at
+the same revision. Give a reason and save the ordinary draft. Submission,
+review and publication use the [existing governance process](worldbuilder/api.md).
+Ingestion, preview and staging grant no publication authority.
+
 ## Remaining product requirements
 
 PDF/OCR and Office extraction require the explicit policies above before activation.
-Source-document import into typed canon must generate ordinary reviewed proposals;
-it must not turn ingestion into another canon writer. Broader retrieval quality
-and realistic corpus performance remain separate from structural fixture acceptance.
+Verify source proposals with authorized documents and different people.
+Broader retrieval quality and realistic corpus performance remain separate
+from structural fixture acceptance.

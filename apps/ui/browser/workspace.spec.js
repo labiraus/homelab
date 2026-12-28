@@ -1920,3 +1920,102 @@ test("an offline turn gets a local receipt without claiming server confirmation"
   ).toHaveCount(0);
   expect(state.sessions[0].version).toBe(4);
 });
+
+test("document import shares an exact excerpt only on explicit proposal save", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 690 });
+  const state = await fixture(page, { world: { role: "reader" } });
+  const reads = [];
+  await page.route("**/api/documents/object?*", async (route) => {
+    const url = new URL(route.request().url());
+    expect(url.origin).toBe(new URL(page.url()).origin);
+    const key = url.searchParams.get("objectKey");
+    reads.push(key);
+    if (key === "denied")
+      return route.fulfill({ status: 403, body: "Secret error" });
+    if (key === "web")
+      return route.fulfill({ contentType: "text/html", body: "Login page" });
+    if (key === "large")
+      return route.fulfill({
+        contentType: "text/plain",
+        body: "a".repeat(262145),
+      });
+    return route.fulfill({
+      contentType: "text/plain; charset=UTF-8",
+      body: "A witness saw snow.\r\nPrivate address",
+    });
+  });
+  await nav(page, "Drafts & Proposals");
+  await page.getByText("Import a source document", { exact: true }).click();
+  const input = page.getByLabel("Document object key");
+  const open = page.getByRole("button", { name: "Preview document" });
+  for (const [key, message] of [
+    ["../other", /exact object key/],
+    ["denied", /sign in again/],
+    ["web", /Choose a plain text/],
+    ["large", /Choose a document up to/],
+  ]) {
+    await input.fill(key);
+    await open.click();
+    await expect(
+      page.locator(".wb-document-source").getByRole("alert"),
+    ).toContainText(message);
+    await expect(page.getByLabel("Private document preview")).toHaveCount(0);
+  }
+  await input.fill("old notes/a+b?.txt");
+  await open.click();
+  const text = page.getByLabel("Private document preview");
+  await expect(text).toHaveValue("A witness saw snow.\nPrivate address");
+  expect(reads).toEqual(["denied", "web", "large", "old notes/a+b?.txt"]);
+  await page.getByLabel("Source title").fill("Winter report");
+  const stage = page.getByRole("button", { name: "Stage source for review" });
+  await page.getByLabel("Passage to share").fill("It rained.");
+  await expect(stage).toBeDisabled();
+  await text.fill("An invented quote.");
+  await text.selectText();
+  await page.getByRole("button", { name: "Use selected text" }).click();
+  await expect(page.getByLabel("Passage to share")).toHaveValue(
+    "An invented quote.",
+  );
+  await expect(stage).toBeDisabled();
+  await page.getByRole("button", { name: "Reset preview" }).click();
+  await text.focus();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("Shift+End");
+  await expect(text).toBeFocused();
+  expect(
+    await text.evaluate((el) => [el.selectionStart, el.selectionEnd]),
+  ).toEqual([0, 19]);
+  await page.getByRole("button", { name: "Use selected text" }).click();
+  await expect(page.getByLabel("Passage to share")).toHaveValue(
+    "A witness saw snow.",
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await stage.click();
+  await expect(text).toHaveCount(0);
+  expect(state.changes).toHaveLength(0);
+  await page
+    .getByLabel("Reason for change", { exact: true })
+    .fill("Compare weather reports");
+  await page.getByRole("button", { name: "Save draft proposal" }).click();
+  await expect.poll(() => state.changes.length).toBe(1);
+  const [draft] = state.changes;
+  expect(draft.baseRevision).toBe(7);
+  expect(draft.operations).toHaveLength(1);
+  expect(draft.operations[0].record).toMatchObject({
+    kind: "source",
+    label: "Winter report",
+    evidenceStatus: "reported",
+    attributes: {
+      description: "A witness saw snow.",
+      documentSHA256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    },
+  });
+  expect(JSON.stringify(draft)).not.toMatch(/Private address|old notes/);
+  expect(state.calls.some((c) => /generate|publish|approve/.test(c.path))).toBe(
+    false,
+  );
+});

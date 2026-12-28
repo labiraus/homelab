@@ -58,6 +58,7 @@ compiled assets with `browser/image-smoke.py` inside the image with networking o
 | Threads, pins, composer and result continuity | `src/WorldWorkspace.jsx`, `src/worldWorkspace.js` |
 | Change previews and verification against saved proposals | `src/WorldChangePreview.jsx` |
 | Answers, sources and editable candidates | `src/WorldResponse.jsx`, `src/WorldDraftArtifact.jsx` |
+| [Document passage to reviewed source](../../docs/documents.md#proposing-a-source-from-a-document) | `src/WorldDocumentSource.jsx`, structured editor in `src/Worldbuilder.jsx` |
 | Structured records, governance and reconciliation | `src/WorldRecordEditor.jsx`, `src/WorldAdministration.jsx`, `src/WorldHistory.jsx` |
 | Focused relationships, overview, chronology and branch origin | `src/WorldRelationships.jsx`, `src/WorldViews.jsx`, `src/WorldTimelineBranch.jsx` |
 | Private setup and scenes | `src/WorldStorySetup.jsx`, `src/WorldStoryScene.jsx` |
