@@ -741,6 +741,13 @@ The [Prometheus storage guidance](https://prometheus.io/docs/prometheus/latest/s
 
 ### Migrating a running monitoring stack
 
+The [home Flux overlay](../helm/bootstrap/flux-observability/values-ghcr.yaml)
+pins stack 96.11.1 and opts into 16 GiB for ten days of metrics and 2 GiB
+for Alertmanager on Longhorn. Grafana requires the prepared
+`istio-system/prometheus-grafana-data` claim (2 GiB, UID and GID 472).
+Provision it before bootstrapping a new home cluster. All three use ReadWriteOnce.
+Check capacity and historical samples after compaction.
+
 Set `prometheusStorage.grafanaExistingClaim` to a pre-populated claim in the
 stack namespace and `alertmanagerSize` to a positive whole Mi, Gi or Ti
 quantity to retain those services too. Grafana uses Recreate for its single

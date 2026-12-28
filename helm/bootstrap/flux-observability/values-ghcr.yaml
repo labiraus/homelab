@@ -1,2 +1,16 @@
 image:
   repository: ghcr.io/labiraus/homelab
+
+# Home stack only. See docs/recovery.md before changing the mount layout.
+prometheus:
+  values:
+    stack:
+      chartVersion: "96.11.1"
+    prometheusStorage:
+      enabled: true
+      storageClassName: longhorn
+      size: 16Gi
+      retention: 10d
+      disableMountSubPath: true
+      grafanaExistingClaim: prometheus-grafana-data
+      alertmanagerSize: 2Gi
