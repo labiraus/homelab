@@ -263,6 +263,23 @@ verify the ready Service endpoints after each change.
    Verify SQL, proxy connections and WAL archiving. Require full replica counts
    in read-write mode and current JetStream followers before the next host.
 
+Between workers, run the [read-only storage check](../scripts/validation/longhorn_replicas.py)
+against the intended context. List each **independently verified** offline
+claim explicitly, for example a retained recovery volume.
+
+```bash
+python3 scripts/validation/longhorn_replicas.py \
+  --detached recovery-prometheus-20261011/prometheus-history
+```
+
+Omit the flag when all claims should be attached. The check expects bound
+Longhorn RWO volumes, a matching CSI attachment and active engine for each
+mounted volume, and the configured number of read-write replicas on distinct
+ready Longhorn nodes. Wait out rebuilds and investigate any missing claim.
+For offline claims it checks the stopped replicas' recorded health and placement.
+Verify data separately after remount. Check Kubernetes leases, host mounts,
+backups, database identity and application health independently.
+
 If a hypervisor fails to return, stop further reboots and check the physical
 console. A cleanly hibernated database can resume on another eligible worker
 once you confirm the original claim and volume, completed Pod shutdown, no
@@ -772,7 +789,17 @@ An empty companion setting preserves that service's upstream defaults.
    `disableMountSubPath: true` is only for Prometheus and Alertmanager data
    placed at volume roots. Changing this on an existing claim can hide history.
    Keep the admin API disabled. Release staging mounts before reconciliation.
-3. Publish the wrapper before activating the parent settings. Verify the child
+3. Publish the wrapper before activating the parent settings. Inspect the
+   live Grafana Deployment in the target namespace. When changing from
+   RollingUpdate to Recreate, a server-side apply can retain the previous
+   `rollingUpdate` field and fail even after Prometheus and Alertmanager moved.
+   Check the Helm owner, claim and current Pod UID. With a verified copy, use a
+   JSON patch testing the Deployment UID, resource version and existing strategy
+   before replacing the entire `/spec/strategy` with `{"type":"Recreate"}`.
+   Dry-run against the server and verify the Pod template is unchanged. Confirm
+   the old Pod is still serving after the strategy-only patch, then reconcile
+   `flux-system/prometheus-stack`. Do not delete the Deployment or claims.
+4. Verify the child
    release, actual Pod claims, healthy replicas, old and new samples, Grafana
    database and Alertmanager readiness. Record the scrape gap. On failure
    preserve claims and checkpoints and correct the mount or restore to a fresh
