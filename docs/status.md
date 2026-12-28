@@ -1,6 +1,6 @@
 # Status and evidence
 
-**27 December 2026 · Worldbuilder progress.** A writer can transfer one kept
+**28 December 2026 · Worldbuilder progress.** A writer can transfer one kept
 draft to another browser, apply relationship filters suggested by the question
 and preview changes alongside another reader. Next, [verify recovery on real
 devices](#work-that-can-proceed-without-cluster-access) and check the deployed
@@ -12,11 +12,14 @@ native MCP OAuth with PostgreSQL storage. Google sign-in succeeded. Each
 native client needs [fresh registration and consent](authentication.md#rollout-and-rollback).
 All four Proxmox hosts and all four VM workers returned after maintenance.
 All eight app services have ready endpoints. A local Qwen chat request passed
-through the gateway. [Next steps](#restore-service-and-verify-the-release)
-include an isolated restore, a real MCP client session and platform upgrades.
+through the gateway.
 
-**Proposed release milestone** — Restore a fresh backup in isolation, then demonstrate
-that two people can propose, review and publish a change in Worldbuilder and read
+**Recovery verified on 28 December.** An [isolated PostgreSQL restore](recovery.md#comparing-a-physical-postgresql-16-restore)
+matched all 48 application, Worldbuilder and Pomerium tables. [Next steps](#restore-service-and-verify-the-release)
+include platform upgrades and a real MCP client session.
+
+**Proposed release milestone** — Demonstrate that two people can propose,
+review and publish a change in Worldbuilder and read
 the resulting revision through both the browser and a native Labiraus MCP client.
 
 ## Current source
@@ -29,12 +32,12 @@ a published artifact and a working deployment answer different questions.
 
 | Plan | What exists | What remains open |
 | --- | --- | --- |
-| M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–010 and dedicated roles](../sql/worldbuilder/README.md). Both dedicated roles reported schema 10 on 27 December. | Restore the fresh backup in isolation. Inventory any external Cassandra consumers before considering retirement. |
+| M0–1 · Inventory and PostgreSQL | The existing services use [migrations 001–010 and dedicated roles](../sql/worldbuilder/README.md). The schema 10 restore passed table and privilege checks. | Inventory any external Cassandra consumers before considering retirement. |
 | M2–3 · Canon and governance | [Typed records](../apps/external/worldbuilder/domain.go), exact fictional time, calendars, reviewed snapshot branches and immutable accounts. [Publication](../apps/external/worldbuilder/store.go) validates and commits the revision, projection, audit and outbox atomically. | Exercise the current Author/Reader and Administrator policy with distinct people. Older operator self-review predates this policy. |
 | M4 · Workspace and editor | Manual editing, history, [draft previews](worldbuilder/api.md#draft-comparison), review and search work without AI. Shared threads retain final answers. [Device storage](worldbuilder/experience.md#device-lifecycle) can retain working versions, graph selections and proposal receipts. | Edits that users have not explicitly kept can disappear on reload. Automatic sync of kept versions and testing on real phones remain open. |
 | M5 · Reasoning, retrieval and MCP | [Five reasoning workflows](../apps/processor/src/worldbuilder.ts), lexical canon reads, [index reconstruction](testing.md#canon-index-fixture) and signed [MCP delegation](worldbuilder/api.md#scoped-mcp-delegation) for reads and drafts. The [Go SDK](mcp.md#protocol-and-discovery) serves MCP 2026-07-28 alongside the earlier protocols. | Verify native consent and scoped calls with the actual client, deployed index recovery and human-scored model quality. Canon semantic ranking and the independent inference proxy are opt-in. |
 | M6–7 · Stories and outcomes | Private pinned sessions, versioned turns and [durable jobs](worldbuilder/api.md#durable-creative-generations). [Browser tests](../apps/ui/browser/worldbuilder.spec.js) cover resume, reconciliation, two independent approvals, publication and scoped search, plus branch origin. | Repeat with actual users and model output. Verify long-running continuity, privacy and the published outcome in the recovered deployment. |
-| M8 · Recovery and cutover | Restore, mesh, monitoring and [versioned storage migration](storage.md) have disposable tests and selected historical rehearsals. Application and backup defaults retain MinIO. | Production resilience, SeaweedFS cutover and off-host recovery remain open. Source data and rollback paths stay intact. |
+| M8 · Recovery and cutover | Restore, mesh, monitoring and [versioned storage migration](storage.md) have disposable tests and an isolated recovery of the 28 December production backup. Application and backup defaults retain MinIO. | Production resilience, SeaweedFS cutover and off-host recovery remain open. Source data and rollback paths stay intact. |
 
 Application modules and CI use Go 1.27.3. Node images use 26.12.1. The inference
 JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
@@ -75,12 +78,11 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
    delayed return is unknown. Have console access for the next [rolling restart](recovery.md#rolling-proxmox-restarts).
    Leave `midgard` cordoned and outside maintenance. Investigate the earlier
    [control-plane outage](recovery.md#physical-control-plane-recovery).
-2. **Prove database recoverability.** Keep the [writer fencing rule](recovery.md#database-pod-stranded-on-an-unavailable-worker)
-   for any forced relocation. Use schema 10 and the current grants as the baseline.
-   [Restore in isolation](recovery.md#database-and-identity-restore) and compare all
-   tables, immutable history, permissions and sequences. Include the new
-   Pomerium database in the restore. Rehearse the [Barman Cloud plugin migration](https://cloudnative-pg.io/plugin-barman-cloud/docs/migration/)
-   before CNPG 1.32 removes the built-in backup method.
+2. **Keep backups recoverable.** Rehearse the [Barman Cloud plugin migration](https://cloudnative-pg.io/plugin-barman-cloud/docs/migration/)
+   before CNPG 1.32 removes the built-in backup method. Repeat the
+   [physical comparison](recovery.md#comparing-a-physical-postgresql-16-restore)
+   against the new archive. Keep the [writer fencing rule](recovery.md#database-pod-stranded-on-an-unavailable-worker)
+   for any forced relocation.
 3. **Complete platform upgrades.** Require full Proxmox membership and
    [worker readiness](recovery.md#node-local-cni-and-longhorn-recovery) before
    further disruption. The API server is at 1.34.4. Plan the held Kubernetes
@@ -126,6 +128,7 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
+| 28 Dec 2026 PostgreSQL recovery | Restored CNPG backup `20261228T030000` through archived WAL to the exclusive target `2/8F01F3E0` (13:03 UTC) in an isolated namespace. Source samples bracketing the target agreed. All 19 shared, 22 Worldbuilder and 7 Pomerium table digests matched, along with catalog and privilege checks. Verified ledger protections and runtime denials. The Pomerium change sequence advanced from 223 to 255 on replay. Its definition matched, the highest stored version was 223 and the clone allocated 256. Removed only the new rehearsal and verified its volume was gone. |
 | 27 Dec 2026 host maintenance | Patched and verified all 11 systems in scope, excluding `midgard`. Each had a new boot ID, the expected kernel, a clean package audit, zero failed units and no reboot flag. All four Proxmox hosts ran PVE Manager 9.3.1 and `7.0.14-36-pve` with four votes. All five guests booted on QEMU 11.1.3-7 and `6.8.0-163-generic` and answered agent pings. Minecraft passed its health and RCON checks. Kubernetes packages remain held. |
 | 27 Dec 2026 physical hosts | Verified a root-only pre-reboot etcd snapshot on `yggdrasil`. The API and etcd passed on `7.0.0-56-generic`. On `svartalfheim` (`6.18.65+rpt-rpi-v8`) the private S3 socket failed before the wired address arrived. Deployed [FreeBind](storage.md) on the same private listener and verified both authenticated backup listings. [Storage acceptance](https://github.com/labiraus/homelab/actions/runs/52170396079) passed. A second cold boot remains untested. |
 | 27 Dec 2026 node 3 | VM 3103 shut down cleanly at 21:31 UTC. The previous host journal ended during shutdown at 21:32. The operator rebooted the host and VM 3103 started automatically at 22:05. Verified [all five PCI bindings](infrastructure.md#physical-host-setup-facts) and restored the balanced host profile with the powersave governor and turbo off. `helheim` reported the RTX 2070 with NVIDIA 580.196.07. The worker returned to service with a fresh lease, Cilium ready and one allocatable GPU. |

@@ -143,6 +143,44 @@ acceptance. Current Worldbuilder has 22 tables, including established-account le
 and shared conversations, alongside the shared auth registry. Update the fixture
 seed and physical table inventory whenever the schema evolves.
 
+### Comparing a physical PostgreSQL 16 restore
+
+Use a private directory and [local TLS connections](secrets.md#generated-local-secrets).
+Verify the cluster identity and the forwarded Service before each run. Execute
+[recovery-fingerprint.sql](../sql/recovery-fingerprint.sql) with
+`psql -X -qAt -f sql/recovery-fingerprint.sql` for each login and database
+below. Keep each output separately with mode 0600. The query reads entire
+tables, so check load and disk headroom first.
+
+| Login | Database | Tables to check |
+| --- | --- | --- |
+| `app` | `app` | Shared application, auth and legacy MCP schemas |
+| `worldbuilder_external` | `app` | Worldbuilder, including immutable history |
+| `pomerium` | `pomerium` | Proxy sessions, records and changes |
+| `app` | `postgres` | Check for unexpected application data |
+
+1. Inventory databases and tables. Reconcile every table with exactly one
+   table digest, including empty tables. Investigate failures, missing access,
+   new schemas and unexpected relations before accepting a comparison.
+2. Take source samples on both sides of the chosen WAL position and require
+   matching counts and digests. Each connection uses its own read-only snapshot.
+   Quiesce writers for a coordinated snapshot when data changes or an exact
+   cross-database guarantee is required. Confirm archival through the target.
+3. Restore with an explicit base backup and recovery target into a fresh isolated
+   cluster. Confirm the stop point in PostgreSQL logs. Repeat all four comparisons,
+   check the security inventories and exercise runtime permission denials on the
+   clone. Keep proxy and application traffic away from the restored data.
+4. Investigate each sequence difference. PostgreSQL 16 can [log future sequence
+   values](https://github.com/postgres/postgres/blob/REL_16_STABLE/src/backend/commands/sequence.c)
+   ahead of use. Verify the definition, increment, cache, cycle flag, high-water
+   mark and referencing rows. For an ascending noncycling sequence, prove the
+   next value exceeds all allocated IDs **only on the verified disposable clone**.
+   [Sequence advances survive rollback](https://www.postgresql.org/docs/16/functions-sequence.html).
+   Never reset a sequence or ignore a mismatch to make a comparison pass.
+5. Stop the rehearsal instance cleanly. Verify volume detach and match namespace,
+   cluster, PVC and volume identities against the rehearsal before cleanup.
+   Recheck the production writer and original volume afterwards.
+
 For an isolated CNPG rehearsal under Cilium, keep default-deny ingress and narrow
 egress to DNS, the verified backup store and the Kubernetes API. An `ipBlock`
 matching the control-plane address may not match Cilium's reserved API identity;
