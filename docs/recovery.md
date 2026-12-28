@@ -538,6 +538,26 @@ Keep the compatibility check enabled. Treat volume engine upgrades separately
 from manager reconciliation. Never detach unavailable workers' volumes to
 make a release appear healthy.
 
+Before each [live engine upgrade](https://longhorn.io/docs/1.13.1/deploy/upgrade/upgrade-engine/),
+verify a recoverable backup, the PVC and volume identities, healthy attached
+V1 block-device storage, no rebuild or migration and both replicas read-write.
+Stage [1.12.2](https://longhorn.io/docs/1.12.2/deploy/upgrade/upgrade-engine/)
+between 1.11.x and 1.13.1. Verify image deployment on the attachment and
+replica nodes. Use the Longhorn engine upgrade action one volume at a time.
+Wait for the volume and running engine to report the target image and for
+the new replica map to settle with two read-write members. Verify the workload
+before the next step. Keep detached history volumes offline.
+
+The `default` Longhorn backup target uses private MinIO on `svartalfheim`,
+bucket `longhorn-recovery-20261228`, prefix `v1/`. The Secret
+`longhorn-system/longhorn-private-backup-20261228` holds the dedicated
+credentials. Preserve the versioned bucket and its policy during [storage
+migration](storage.md#ordered-migration-gates). Check Pi power, mount and
+memory before each transfer. Serialize backups and verify the completed
+snapshot, volume identity, manifest and referenced blocks. A volume backup
+of a running application is crash-consistent. Rehearse a separate restore
+before relying on application consistency. Retain CNPG base backups and WAL.
+
 Check the CSI DaemonSet UID and deletion timestamp as well as the ready
 counts. A deleting DaemonSet can still report three ready instances after
 its only remaining Pod is terminating on an unreachable node. Identify

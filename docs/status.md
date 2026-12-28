@@ -85,10 +85,11 @@ JSON Schema v6 and optional Pub/Sub v2 migrations have consistent module graphs.
    for any forced relocation.
 3. **Complete platform upgrades.** Require full Proxmox membership and
    [worker readiness](recovery.md#node-local-cni-and-longhorn-recovery) before
-   further disruption. The API server is at 1.34.4. Plan the held Kubernetes
-   package upgrades with a matching client and verify one minor release at a
-   time. Schedule [volume engine updates](recovery.md#longhorn-and-nats-release-recovery)
-   separately. Attached volumes still use 1.11.1 or 1.11.2 engines. Review
+   further disruption. All five active nodes run 1.34.13. Verify Cilium support
+   and [preserve the control-plane settings](infrastructure.md#control-plane-upgrades)
+   before advancing one Kubernetes minor at a time. Continue [volume engine
+   updates](recovery.md#longhorn-and-nats-release-recovery) after verifying
+   each backup. Review
    Longhorn's `nfs-common` and `dm_crypt` warnings before introducing shared
    or encrypted volumes. Preserve the [worker exclusion](recovery.md#node-local-cni-and-longhorn-recovery)
    for single-path Longhorn disks.
@@ -128,6 +129,8 @@ evidence covers only the indicated artifacts and revisions.
 
 | Observation | Evidence and boundary |
 | --- | --- |
+| 28 Dec 2026 Kubernetes | Verified an etcd snapshot, upgraded the API from 1.34.4 to 1.34.13 and renewed the kubeadm certificates. Restored worker-only CoreDNS placement and verified the four patches in a dry run. All five active nodes reported Ready with 1.34.13 kubelet and kube-proxy, three held packages and clean package audits. Verified etcd, 40 ready HelmReleases, eight app endpoints and 18 public checks. Left `midgard` cordoned. |
+| 28 Dec 2026 database storage | Upgraded the original `app-db-1` volume live from 1.11.1 through 1.12.2 to 1.13.1. Verified two read-write replicas after each step. The writer stayed running. Only the Pomerium leases table changed in the final comparison. Verified the same lease renewed with a later expiry. |
 | 28 Dec 2026 PostgreSQL recovery | Restored CNPG backup `20261228T030000` through archived WAL to the exclusive target `2/8F01F3E0` (13:03 UTC) in an isolated namespace. Source samples bracketing the target agreed. All 19 shared, 22 Worldbuilder and 7 Pomerium table digests matched, along with catalog and privilege checks. Verified ledger protections and runtime denials. The Pomerium change sequence advanced from 223 to 255 on replay. Its definition matched, the highest stored version was 223 and the clone allocated 256. Removed only the new rehearsal and verified its volume was gone. |
 | 27 Dec 2026 host maintenance | Patched and verified all 11 systems in scope, excluding `midgard`. Each had a new boot ID, the expected kernel, a clean package audit, zero failed units and no reboot flag. All four Proxmox hosts ran PVE Manager 9.3.1 and `7.0.14-36-pve` with four votes. All five guests booted on QEMU 11.1.3-7 and `6.8.0-163-generic` and answered agent pings. Minecraft passed its health and RCON checks. Kubernetes packages remain held. |
 | 27 Dec 2026 physical hosts | Verified a root-only pre-reboot etcd snapshot on `yggdrasil`. The API and etcd passed on `7.0.0-56-generic`. On `svartalfheim` (`6.18.65+rpt-rpi-v8`) the private S3 socket failed before the wired address arrived. Deployed [FreeBind](storage.md) on the same private listener and verified both authenticated backup listings. [Storage acceptance](https://github.com/labiraus/homelab/actions/runs/52170396079) passed. A second cold boot remains untested. |

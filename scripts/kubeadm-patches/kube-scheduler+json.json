@@ -1,0 +1,6 @@
+[
+ {"op":"test","path":"/spec/containers/0/name","value":"kube-scheduler"},
+ {"op":"add","path":"/spec/containers/0/command/-","value":"--leader-elect-lease-duration=2m"},
+ {"op":"add","path":"/spec/containers/0/command/-","value":"--leader-elect-renew-deadline=90s"},
+ {"op":"add","path":"/spec/containers/0/command/-","value":"--leader-elect-retry-period=10s"}
+]

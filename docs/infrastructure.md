@@ -294,6 +294,38 @@ Working rule for this repo:
 - keep MetalLB speakers off the control plane by setting upstream chart value `speaker.tolerateMaster=false`
 - run `yggdrasil` as a headless server profile; desktop/audio/printing/bluetooth/snap desktop integration services should stay disabled unless there is a specific maintenance reason
 
+### Control-plane upgrades
+
+On `yggdrasil`, [kubeadm patches](../scripts/kubeadm-patches/) preserve the
+API server's liveness and startup failure thresholds (30 and 90), the controller
+manager and scheduler election settings (2m lease, 90s renewal deadline, 10s
+retry) and CoreDNS worker placement. The [bootstrap script](../scripts/control-plane.sh)
+uses these patches at initialization. Keep the four files together and provide
+the directory again on [each upgrade](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/control-plane-flags/).
+
+1. Verify quorum, capacity, node health, database backups and console access.
+   Save and validate a root-only etcd snapshot and preserve the existing
+   Kubernetes configuration, PKI and kubelet settings. Use a matching client
+   and check Cilium support before changing minor versions.
+2. With the target kubeadm, review `kubeadm upgrade plan` and
+   `kubeadm upgrade diff`. Dry-run `kubeadm upgrade apply` with the explicit
+   target version, `--dry-run` and `--patches` pointing to a verified local
+   copy of the patch directory. Check all four targets in the rendered output.
+   Stop on missing or duplicated arguments. Keep the output private.
+3. Use the same target and patches for the actual upgrade. Check API readiness,
+   etcd health and renewed leases for both controllers. Confirm that CoreDNS
+   and the Cilium operator retain worker affinity. Verify the new certificates
+   and update copies of the admin credentials only after matching the prior
+   identity, cluster and context. Preserve local namespace preferences.
+4. Verify each active kube-proxy Pod's image and readiness. If an offline node
+   consumes the rollout budget, pre-pull and verify the target image, then
+   replace one active proxy Pod at a time under its DaemonSet. Wait for its
+   replacement and check endpoints before continuing. Leave excluded hosts alone.
+5. Follow the [kubeadm node procedure](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/).
+   Drain for minor kubelet upgrades. Respect disruption budgets, local data
+   and [writer placement](recovery.md#database-pod-stranded-on-an-unavailable-worker).
+   Check each version, lease, package hold, workload and volume before moving on.
+
 ## Intermittent GPU workers
 
 `midgard` is not part of the always-on baseline worker pool. It is a bare-metal Linux machine that is expected to be powered on only for heavier GPU jobs and to stay offline the rest of the time.

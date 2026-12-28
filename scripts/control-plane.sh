@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+patch_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/kubeadm-patches"
+for patch in kube-apiserver+json kube-controller-manager+json kube-scheduler+json corednsdeployment+merge; do
+  if [[ ! -s "$patch_dir/$patch.json" ]]; then
+    echo "Missing kubeadm patch $patch_dir/$patch.json" >&2
+    exit 1
+  fi
+done
+
 # Disable swap
 sudo swapoff -a
 sudo sed -i.bak '/\sswap\s/s/^/#/' /etc/fstab
@@ -47,7 +55,7 @@ sudo apt-mark hold kubelet kubeadm kubectl
 sudo systemctl enable kubelet
 
 # Initialize control plane
-sudo kubeadm init --pod-network-cidr=10.244.0.0/16
+sudo kubeadm init --pod-network-cidr=10.244.0.0/16 --patches="$patch_dir"
 
 # Configure kubectl
 mkdir -p $HOME/.kube
@@ -75,9 +83,6 @@ cilium status --wait
 
 # Keep the control-plane node focused on API/etcd duties. CNI and kube-proxy
 # still run there as node plumbing, but avoid scheduling CoreDNS and operators.
-kubectl -n kube-system patch deployment coredns --type='merge' -p '
-{"spec":{"template":{"spec":{"affinity":{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"node-role.kubernetes.io/control-plane","operator":"DoesNotExist"}]}]}}}}}}}'
-
 kubectl -n kube-system patch deployment cilium-operator --type='merge' -p '
 {"spec":{"template":{"spec":{"affinity":{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"node-role.kubernetes.io/control-plane","operator":"DoesNotExist"}]}]}}}}}}}'
 

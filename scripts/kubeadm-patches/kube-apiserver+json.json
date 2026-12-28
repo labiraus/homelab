@@ -1,0 +1,5 @@
+[
+ {"op":"test","path":"/spec/containers/0/name","value":"kube-apiserver"},
+ {"op":"replace","path":"/spec/containers/0/livenessProbe/failureThreshold","value":30},
+ {"op":"replace","path":"/spec/containers/0/startupProbe/failureThreshold","value":90}
+]
