@@ -354,10 +354,24 @@ CNPG recovery clusters' owners. Work on one node at a time. Upgrade kubeadm,
 preview and run `kubeadm upgrade node`, then drain with eviction budgets intact.
 After checking attachments, update the kubelet and kubectl, restore package
 holds and verify a new lease, running version, Cilium and CSI readiness. Uncordon
-and check storage, workload placement and endpoints before proceeding. On the
-control plane, preview the deferred `kubeadm upgrade apply phase addon all` with
-`--dry-run` and the verified patch path. Apply and verify both addons including
-worker placement and per-node proxy readiness before the next minor.
+and check [storage replicas](recovery.md#rolling-proxmox-restarts), workload
+placement and endpoints before proceeding.
+
+On the control plane, set `patch_dir` to the absolute path of the verified
+patch directory. Preview the deferred addons with the running control-plane
+version. Kubeadm 1.35.12 requires it even though the phase help lists only
+flags.
+
+```bash
+sudo kubeadm upgrade apply phase addon all v1.35.12 --dry-run \
+  --kubeconfig /etc/kubernetes/admin.conf --patches "${patch_dir:?}"
+```
+
+Keep the output private. Compare the proposed Corefile, proxy configuration,
+images and required CoreDNS worker affinity with the live objects and intended
+versions. Confirm the merge patch was applied. Repeat without `--dry-run` and
+verify both DNS replicas, per-node proxy health and verified TLS access to the
+Kubernetes Service from each active node before the next minor.
 
 ### Cilium configuration
 
