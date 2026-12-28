@@ -184,6 +184,12 @@ tables, so check load and disk headroom first.
    cluster, PVC and volume identities against the rehearsal before cleanup.
    Recheck the production writer and original volume afterwards.
 
+A recovery that generates a fresh application Secret can change the clone's
+`app` password. Verify the clone's Service, cluster UID, CA and generated login
+before using local psql. Never change the production login to match a rehearsal.
+Capture the recovery Job's selected base and stop point while its Pod still
+exists. The controller can remove it as the instance becomes Ready.
+
 For an isolated CNPG rehearsal under Cilium, keep default-deny ingress and narrow
 egress to DNS, the verified backup store and the Kubernetes API. An `ipBlock`
 matching the control-plane address may not match Cilium's reserved API identity;
@@ -574,6 +580,14 @@ key count and known data to independent evidence. An empty database only
 exercises startup and file integrity. Delete only UID-verified drill resources.
 Wait for detachment before releasing the claim, verify the PV and restored
 volume disappear and recheck the original and backup.
+
+Use the same isolation and identity checks for a CPU embedding cache.
+Resolve the pinned model revision to its local snapshot directory on the
+restored claim. Verify the ONNX file's SHA-256 against the original blob
+digest. Start the deployed image on loopback with that directory as the
+model ID, offline mode, a writable temporary home and no service account
+token. Exercise a full batch with duplicate and unrelated inputs. Check
+dimensions, finite values, normalization and agreement for duplicates.
 
 Check the CSI DaemonSet UID and deletion timestamp as well as the ready
 counts. A deleting DaemonSet can still report three ready instances after

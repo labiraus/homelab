@@ -13,6 +13,7 @@ Discover applicable instruction files with `rg --files --hidden -g AGENTS.md`.
 - Prefer small changes and repo-native workflows. Discover paths with `rg --files` and read its output before selecting files, templates or workflows.
 - When evaluating deployment, use Labiraus MCP alongside local `psql`, Flux/Helm and app logs. Discover Flux namespaces separately from workloads; app HelmReleases live in `flux-system` and target `homelab`.
 - Read [operations](docs/operations.md) before deployment diagnosis. Publication/source labels/digests do not establish signing, reconciliation or authenticated functionality. Public reports use `attempts[].ok`; substantiate cluster/authenticated claims separately.
+- A bare CRI image ID can identify an OCI configuration. Verify the raw index and serving platform manifest against the pinned publication before comparing the configuration digest. Never substitute tag or source-label equality.
 - Match deployed UI bytes to the verified image digest. Local Vite chunk names can differ for the same source. Keep deployed-asset fixtures separate from authenticated acceptance. See [testing](docs/testing.md).
 - For recurring public failures, compare current DNS, observed WAN and private Gateway before changing app/TLS configuration. Address overrides retain hostname/SNI and verified TLS; they are not public-DNS acceptance.
 - A GitHub 503 while fetching public CRDs and a Gateway 503 during public validation have different owners. Match the failing step, URL and per-route results before retrying. Keep public auth checks strict.

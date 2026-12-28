@@ -1,4 +1,6 @@
 import copy
+import hashlib
+import json
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +36,40 @@ def resources():
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_bare_image_id_requires_verified_configuration_and_node_platform(self):
+        def encode(**fields):
+            content = json.dumps(dict(schemaVersion=2, **fields)).encode()
+            return content, "sha256:" + hashlib.sha256(content).hexdigest()
+
+        manifest, digest = encode(mediaType=app_release.MANIFEST,
+                                  config={"mediaType": app_release.CONFIG, "digest": IMAGE})
+        descriptor = {"mediaType": app_release.MANIFEST, "digest": digest,
+                      "platform": {"os": "linux", "architecture": "amd64"}}
+        node = json.dumps({"status": {"nodeInfo": {"operatingSystem": "linux", "architecture": "amd64"}}})
+        for case in ("valid", "wrong ID", "wrong platform", "ambiguous", "altered index", "altered manifest"):
+            entries = [copy.deepcopy(descriptor)]
+            if case == "ambiguous":
+                entries.append(descriptor)
+            if case == "wrong platform":
+                entries[0]["platform"]["architecture"] = "arm64"
+            index, root = encode(mediaType=app_release.INDEX, manifests=entries)
+            data = resources()
+            data[4]["spec"] = {"nodeName": "worker"}
+            data[4]["status"]["containerStatuses"][0]["imageID"] = CHART if case == "wrong ID" else IMAGE
+            data[5]["status"]["containerStatuses"][0]["imageID"] = REPO + "@" + root
+            outputs = [index + (b" " if case == "altered index" else b""), node,
+                       manifest + (b" " if case == "altered manifest" else b"")]
+            with self.subTest(case=case), patch.object(app_release, "get", side_effect=data), \
+                    patch.object(app_release.subprocess, "check_output", side_effect=outputs) as read:
+                if case == "valid":
+                    self.assertEqual(app_release.verify("ui", TAG, CHART, root), ["pod-a", "pod-b"])
+                    self.assertEqual(read.call_args_list[0].args[0][-1], REPO + "@" + root)
+                    self.assertIn("worker", read.call_args_list[1].args[0])
+                    self.assertEqual(read.call_args_list[2].args[0][-1], REPO + "@" + digest)
+                else:
+                    with self.assertRaises(ValueError):
+                        app_release.verify("ui", TAG, CHART, root)
+
     def test_dual_stack_addresses_count_pods_once(self):
         with patch.object(app_release, "get", side_effect=resources()) as get:
             self.assertEqual(app_release.verify("ui", TAG, CHART, IMAGE), ["pod-a", "pod-b"])

@@ -23,7 +23,7 @@ Administrator grants retain the legacy superuser table name; they are not Postgr
 
 Privilege audits across inaccessible schemas should use catalog OIDs and check schema USAGE separately. Name-based `has_table_privilege` lookup can raise a schema-permission error before a SQL filter excludes that schema; do not broaden the operator or runtime grants merely to collect fingerprints.
 
-For physical restores, compare sequence definitions and values separately if a fingerprint differs. PostgreSQL may pre-log sequence values. Verify the data high-water mark and test allocation only on an isolated disposable clone as described in [recovery](../docs/recovery.md#comparing-a-physical-postgresql-16-restore).
+For physical restores, identify the clone’s generated application Secret before testing the application role. Capture recovery logs before the controller deletes the Job Pod. Compare sequence definitions and values separately if a fingerprint differs. PostgreSQL may pre-log sequence values. Verify the data high-water mark and test allocation only on an isolated disposable clone as described in [recovery](../docs/recovery.md#comparing-a-physical-postgresql-16-restore).
 
 Schema 9 established accounts are append-only independently of the replaceable record projection. Ledger insertion belongs to the fixed-search-path publication trigger; runtime receives SELECT only. Never rewrite account history in restores, reconciliation or membership/policy upgrades.
 

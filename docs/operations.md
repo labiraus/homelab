@@ -63,8 +63,14 @@ Use the OCI chart manifest digest from `helm pull`. The local archive
 checksum and Flux artifact file digest describe different bytes. Use the repository digest from
 `docker pull` for the image. The check matches current Ready generations,
 the fetched chart and deployed Helm history, Deployment rollout, EndpointSlice
-targets and each serving Pod's UID, readiness, image tag and digest. Multiple
-addresses for one Pod count once. A rolling update can fail this snapshot
+targets and each serving Pod's UID, readiness, image tag and digest.
+A runtime can report a bare [image configuration ID](https://github.com/opencontainers/image-spec/blob/main/config.md#imageid).
+In that case the checker reads the node platform and uses
+[`docker buildx imagetools inspect --raw`](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/)
+by digest. It verifies the SHA-256 of the raw publication and any selected
+platform manifest before comparing the configuration digest. Missing or
+ambiguous platform data fails the check. Continue supplying the original
+repository digest. Multiple addresses for one Pod count once. A rolling update can fail this snapshot
 check. Inspect each layer before taking action. A match still needs application
 logs and the relevant public and authenticated journeys.
 
