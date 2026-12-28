@@ -6,6 +6,18 @@ if [ -f "/home/vscode/.env" ]; then
   set +a
 fi
 
+# VS Code adds its bundled CLI to the extension process but not to terminal PATH.
+# Prefer a standalone installation. Extension updates replace the versioned directory.
+if ! command -v codex >/dev/null 2>&1; then
+  while IFS= read -r _codex_cli; do
+    if [[ -f "$_codex_cli" && -x "$_codex_cli" ]]; then
+      export PATH="$PATH:${_codex_cli%/*}"
+      break
+    fi
+  done < <(printf '%s\n' "$HOME"/.vscode-server/extensions/openai.chatgpt-[0-9]*/bin/linux-"$(uname -m)"/codex | sort -Vr)
+  unset _codex_cli
+fi
+
 # Ensure an SSH agent is available for tools that require SSH auth
 # (for example the Proxmox provider when proxmox_ve_ssh_agent=true).
 if [ -n "${PS1:-}" ]; then

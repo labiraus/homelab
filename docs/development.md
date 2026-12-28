@@ -27,6 +27,24 @@ fields. The Go pool helper encodes them and the processor passes them directly t
 Use `make postgres` for an interactive localhost-forwarded `psql` session.
 Never reuse that production connection for disposable tests.
 
+## Codex in a VS Code terminal
+
+Open a fresh Bash terminal after the remote OpenAI extension finishes
+installing. The devcontainer checks for an existing CLI first, then adds the
+newest executable for this architecture from the VS Code server extensions.
+Run the following in that terminal.
+
+```bash
+codex --version
+codex mcp list
+codex mcp login homelab-mcp
+```
+
+Complete consent in the browser. If browser forwarding is unavailable, use
+`codex mcp login --no-browser homelab-mcp` and follow the local prompts.
+Keep authorization and callback URLs private. See [native client
+registration](authentication.md#rollout-and-rollback).
+
 ## SSH workstation identity
 
 Create a passphrase-protected user CA only for a new trust deployment. For an
